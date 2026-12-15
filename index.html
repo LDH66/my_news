@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1726" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NEWS SITE LIVE</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Desktop Backdrop & Phone Shell -->
+  <div class="desktop-stage">
+    <main class="phone-shell" id="app-shell" aria-label="News Site Mobile Application">
+      
+      <!-- ROW 1: MENU ROW -->
+      <header class="row-menu">
+        <button class="icon-btn" id="btn-hamburger" aria-label="Open Navigation Menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="brand-lockup" id="brand-home-trigger" role="button" tabindex="0">
+          <span class="site-title">NEWS SITE</span>
+          <span class="live-badge">LIVE</span>
+        </div>
+
+        <button class="icon-btn" id="btn-top-search" aria-label="Quick Search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+      </header>
+
+      <!-- ROW 2: VIDEO ROW (1080x1080 / 1:1 Aspect Ratio Scaled Full Width) -->
+      <section class="row-video" aria-label="Featured Broadcast Video">
+        <div class="video-square-frame">
+          <!-- Embed Container (Supports YouTube/Vimeo/Iframe embeds dynamically) -->
+          <div class="embed-wrapper" id="video-embed-container">
+            <iframe
+              id="video-iframe"
+              src=""
+              title="News Broadcast Player"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen
+              loading="lazy">
+            </iframe>
+          </div>
+
+          <!-- Aesthetic Broadcast Overlay (Matches Screenshot Design, Fades on Play) -->
+          <div class="broadcast-poster-overlay" id="broadcast-overlay">
+            <img id="video-poster-img" src="" alt="Broadcast Anchor" />
+            <div class="broadcast-bug">
+              <span class="bug-red">BREAKING NEWS</span>
+              <span class="bug-sub">/ EVENING BROADCAST</span>
+            </div>
+
+            <div class="lower-third">
+              <div class="lower-third-accent"></div>
+              <div class="lower-third-text">
+                <h1 id="video-headline">Breaking: Global Climate Summit Reaches Historic Agreement</h1>
+                <p class="ticker-line">
+                  <span class="ticker-cat" id="video-category">MORE ECONOMY NEWS</span>
+                  <span class="ticker-sep">|</span>
+                  <span id="video-ticker">Tech Stocks Surge</span>
+                </p>
+              </div>
+            </div>
+
+            <!-- Custom Aesthetic Player Bar -->
+            <div class="custom-player-bar">
+              <button class="player-ctrl-btn" id="btn-play-toggle" aria-label="Play or Pause Video">
+                <svg id="icon-play-state" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+              </button>
+              <div class="progress-track">
+                <div class="progress-fill" style="width: 24%;"></div>
+                <div class="progress-thumb" style="left: 24%;"></div>
+              </div>
+              <span class="time-code" id="video-duration">0:24 / 2:15</span>
+              <button class="player-ctrl-btn" id="btn-mute-toggle" aria-label="Toggle Audio">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              </button>
+              <button class="player-ctrl-btn" id="btn-expand-video" aria-label="Fullscreen Video">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 3 21 3 21 9"></polyline>
+                  <polyline points="9 21 3 21 3 15"></polyline>
+                  <line x1="21" y1="3" x2="14" y2="10"></line>
+                  <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ROW 3: AD ROW (Associated with Active Video) -->
+      <section class="row-ad" aria-label="Sponsored Advertisement">
+        <a href="#sponsor" class="ad-banner-card" id="ad-container" target="_blank" rel="noopener noreferrer">
+          <div class="ad-copy">
+            <span class="ad-brand" id="ad-brand">TECHNOVATE</span>
+            <span class="ad-headline" id="ad-headline">Laptops</span>
+            <span class="ad-cta" id="ad-cta">Shop Now</span>
+          </div>
+          <div class="ad-visual">
+            <img id="ad-image" src="" alt="Sponsor Product" />
+          </div>
+        </a>
+      </section>
+
+      <!-- ROW 4: RELATED CONTENT ROW (Minimum 3 Thumbnails + Scroll Arrow) -->
+      <section class="row-related" aria-label="Top Stories Carousel">
+        <div class="related-header">
+          <span class="related-title">TOP STORIES</span>
+          <button class="view-all-btn" id="btn-carousel-next" aria-label="Next Stories">
+            View All
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <div class="carousel-wrapper">
+          <div class="carousel-track" id="related-carousel">
+            <!-- Populated dynamically via app.js from data.js -->
+          </div>
+          <button class="carousel-arrow-btn" id="btn-scroll-right" aria-label="Scroll more stories">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ROW 5: CONTROLS ROW (Home, Personalise, Share, Search, Login/Profile) -->
+      <nav class="row-controls" aria-label="Primary Navigation">
+        <button class="nav-item active" data-view="home">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 3L4 9v12h5v-7h6v7h5V9z"></path>
+          </svg>
+          <span>Home</span>
+        </button>
+
+        <button class="nav-item" data-view="personalise">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+          <span>Personalise</span>
+        </button>
+
+        <button class="nav-item" data-view="share">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+          <span>Share</span>
+        </button>
+
+        <button class="nav-item" data-view="search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Search</span>
+        </button>
+
+        <button class="nav-item" data-view="profile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="10" r="3"></circle>
+            <path d="M7 18.5c1.3-2 3-3 5-3s3.7 1 5 3"></path>
+          </svg>
+          <span>Profile</span>
+        </button>
+      </nav>
+
+      <!-- MODAL / DRAWER VIEWS FOR SECONDARY PAGES (Personalise, Share, Search, Profile, Menu) -->
+      <div class="subview-drawer" id="subview-drawer" aria-hidden="true">
+        <div class="drawer-header">
+          <h2 id="drawer-title">Menu</h2>
+          <button class="icon-btn" id="btn-close-drawer" aria-label="Close Panel">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body" id="drawer-body">
+          <!-- Injected dynamically based on active control button -->
+        </div>
+      </div>
+
+      <!-- Landscape Lock Warning Overlay (For Mobile Devices Rotated Horizontally) -->
+      <div class="orientation-lock-notice" role="alert">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#d4af37" stroke-width="2">
+          <rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect>
+          <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <p>Please rotate your device to portrait mode.</p>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

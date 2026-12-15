@@ -1,0 +1,9 @@
+{
+  "name": "News Site Live",
+  "short_name": "News Site",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c1320",
+  "theme_color": "#0c1320"
+}
