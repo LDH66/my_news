@@ -5,7 +5,7 @@
  * - 5 Categories: Technology, Business, Science, Economics, Markets (up to 20 raw per category)
  * - LLM1 (Writer): OpenAI (OPENAI_KEY)
  * - LLM2 (Editor): Google Gemini (GEMINI_API_KEY) — requires >95% accuracy for `_cleared`
- * - Voiceover: ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID) saved to ./audio/<id>.mp3
+ * - Voiceover: ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID with built-in voice fallback)
  */
 
 const fs = require("fs/promises");
@@ -215,7 +215,7 @@ async function callOpenAIWriter({ systemPrompt, userPrompt }) {
       Authorization: `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: process.env.OPENAI_WRITER_MODEL || "gpt-6.1-sol",
+      model: process.env.OPENAI_WRITER_MODEL || "gpt-4o-mini",
       temperature: 0.2,
       messages: [
         { role: "system", content: systemPrompt },
@@ -242,7 +242,7 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
     throw new Error("Missing GEMINI_API_KEY environment variable.");
   }
 
-  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-4-hydrogen";
+  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-2.5-flash";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(endpoint, {
@@ -277,29 +277,38 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
 }
 
 /**
- * Generates an MP3 voiceover via ElevenLabs Text-to-Speech for a `_cleared` story
- * using ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID.
+ * Generates an MP3 voiceover via ElevenLabs Text-to-Speech for a `_cleared` story.
+ * Tries ELEVENLABS_VOICE_ID first and falls back to built-in premade voice `JBFqnCBsd6RMkjVDRZzb`
+ * if the custom voice ID is unavailable or not found.
  */
 async function generateElevenLabsAudio(story) {
   const apiKey = process.env.ELEVENLABS_API_KEY;
-  const voiceId = (process.env.ELEVENLABS_VOICE_ID || "").trim();
-  if (!apiKey || !voiceId || !story.script) return "";
+  if (!apiKey || !story.script) return "";
 
+  const primaryVoiceId = (process.env.ELEVENLABS_VOICE_ID || "").trim() || "JBFqnCBsd6RMkjVDRZzb";
+  const fallbackVoiceId = "JBFqnCBsd6RMkjVDRZzb";
   const modelId = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "xi-api-key": apiKey,
-      "Content-Type": "application/json",
-      Accept: "audio/mpeg"
-    },
-    body: JSON.stringify({
-      text: story.script,
-      model_id: modelId
-    })
-  });
+  async function requestTts(voiceId) {
+    const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
+    return fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "xi-api-key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "audio/mpeg"
+      },
+      body: JSON.stringify({
+        text: story.script,
+        model_id: modelId
+      })
+    });
+  }
+
+  let res = await requestTts(primaryVoiceId);
+  if (!res.ok && primaryVoiceId !== fallbackVoiceId) {
+    res = await requestTts(fallbackVoiceId);
+  }
 
   if (!res.ok) {
     const errText = await res.text();
