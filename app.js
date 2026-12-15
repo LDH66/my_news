@@ -1,18 +1,16 @@
 /**
  * app.js
- * Handles video switching, dynamic ad syncing, carousel scrolling,
- * portrait orientation lock attempts, and control-row navigation views.
+ * Handles video switching, dynamic ad syncing, dual carousel scrolling
+ * (Related Videos + Other Stories), portrait orientation lock, and control views.
  */
 document.addEventListener("DOMContentLoaded", () => {
   const data = window.NEWS_DATA;
-  let currentVideo = data.videos.find(v => v.id === data.defaultVideoId) || data.videos[0];
+  const allStories = [...data.videos, ...(data.otherStories || [])];
+  let currentVideo = allStories.find(v => v.id === data.defaultVideoId) || data.videos[0];
   let selectedTopics = new Set(["Breaking News", "Economy & Markets", "AI & Tech"]);
 
-  // Attempt Screen Orientation API lock where supported (Android/PWA)
   if (screen.orientation && screen.orientation.lock) {
-    screen.orientation.lock("portrait").catch(() => {
-      // Silently ignored on desktop/iOS Safari where CSS media query handles fallback
-    });
+    screen.orientation.lock("portrait").catch(() => {});
   }
 
   // DOM References
@@ -30,7 +28,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const adCta = document.getElementById("ad-cta");
   const adImage = document.getElementById("ad-image");
 
-  const carouselTrack = document.getElementById("related-carousel");
+  const relatedCarouselTrack = document.getElementById("related-carousel");
+  const otherStoriesTrack = document.getElementById("other-stories-carousel");
   const drawer = document.getElementById("subview-drawer");
   const drawerTitle = document.getElementById("drawer-title");
   const drawerBody = document.getElementById("drawer-body");
@@ -38,12 +37,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /**
    * Loads a video object into Row 2, updates its paired Ad in Row 3,
-   * and refreshes active highlights in Row 4.
+   * and refreshes active highlights in both Row 4A and Row 4B.
    */
   function loadStory(videoObj, autoStartEmbed = false) {
     currentVideo = videoObj;
 
-    // Row 2: Video & Overlay
     videoPosterImg.src = videoObj.posterImg;
     videoHeadline.textContent = videoObj.title;
     videoCategory.textContent = videoObj.category;
@@ -58,7 +56,6 @@ document.addEventListener("DOMContentLoaded", () => {
       broadcastOverlay.classList.remove("is-playing");
     }
 
-    // Row 3: Associated Advert
     const ad = videoObj.associatedAd;
     adBrand.textContent = ad.brand;
     adHeadline.textContent = ad.headline;
@@ -66,16 +63,17 @@ document.addEventListener("DOMContentLoaded", () => {
     adImage.src = ad.imageUrl;
     adContainer.href = ad.targetUrl;
 
-    // Row 4: Related Carousel
-    renderCarousel();
+    renderCarousel(relatedCarouselTrack, data.videos);
+    renderCarousel(otherStoriesTrack, data.otherStories || []);
   }
 
   /**
-   * Renders at least 3 visible thumbnails in the horizontal carousel
+   * Populates a carousel container with 3+ visible thumbnail cards
    */
-  function renderCarousel() {
-    carouselTrack.innerHTML = "";
-    data.videos.forEach((video) => {
+  function renderCarousel(trackElement, items) {
+    if (!trackElement) return;
+    trackElement.innerHTML = "";
+    items.forEach((video) => {
       const card = document.createElement("button");
       card.className = `story-card ${video.id === currentVideo.id ? "active" : ""}`;
       card.setAttribute("aria-label", video.shortCaption);
@@ -88,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setActiveNav("home");
         loadStory(video, false);
       });
-      carouselTrack.appendChild(card);
+      trackElement.appendChild(card);
     });
   }
 
@@ -98,18 +96,21 @@ document.addEventListener("DOMContentLoaded", () => {
     broadcastOverlay.classList.add("is-playing");
   });
 
-  // Carousel Scroll Arrow
-  function scrollCarouselRight() {
-    const scrollAmount = carouselTrack.clientWidth * 0.68;
-    if (carouselTrack.scrollLeft + carouselTrack.clientWidth >= carouselTrack.scrollWidth - 5) {
-      carouselTrack.scrollTo({ left: 0, behavior: "smooth" });
+  // Helper to scroll either carousel track horizontally
+  function scrollTrackRight(trackElement) {
+    if (!trackElement) return;
+    const scrollAmount = trackElement.clientWidth * 0.68;
+    if (trackElement.scrollLeft + trackElement.clientWidth >= trackElement.scrollWidth - 5) {
+      trackElement.scrollTo({ left: 0, behavior: "smooth" });
     } else {
-      carouselTrack.scrollBy({ left: scrollAmount, behavior: "smooth" });
+      trackElement.scrollBy({ left: scrollAmount, behavior: "smooth" });
     }
   }
 
-  document.getElementById("btn-scroll-right").addEventListener("click", scrollCarouselRight);
-  document.getElementById("btn-carousel-next").addEventListener("click", scrollCarouselRight);
+  document.getElementById("btn-scroll-related").addEventListener("click", () => scrollTrackRight(relatedCarouselTrack));
+  document.getElementById("btn-related-next").addEventListener("click", () => scrollTrackRight(relatedCarouselTrack));
+  document.getElementById("btn-scroll-other").addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
+  document.getElementById("btn-other-next").addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
 
   // Navigation & Drawer Management
   function setActiveNav(viewName) {
@@ -187,7 +188,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const renderResults = (query = "") => {
         const q = query.toLowerCase().trim();
-        const matches = data.videos.filter(v =>
+        const matches = allStories.filter(v =>
           v.title.toLowerCase().includes(q) || v.category.toLowerCase().includes(q)
         );
         resultsBox.innerHTML = matches.map(m => `
@@ -199,7 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         resultsBox.querySelectorAll("[data-vid]").forEach(btn => {
           btn.addEventListener("click", () => {
-            const chosen = data.videos.find(v => v.id === btn.dataset.vid);
+            const chosen = allStories.find(v => v.id === btn.dataset.vid);
             if (chosen) loadStory(chosen, false);
             closeDrawer();
             setActiveNav("home");
@@ -244,7 +245,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Bottom Control Row Listeners
   navButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const view = btn.dataset.view;
@@ -257,7 +257,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Top Bar Triggers
   document.getElementById("btn-hamburger").addEventListener("click", () => openDrawer("menu"));
   document.getElementById("btn-top-search").addEventListener("click", () => openDrawer("search"));
   document.getElementById("btn-close-drawer").addEventListener("click", () => {
@@ -270,6 +269,5 @@ document.addEventListener("DOMContentLoaded", () => {
     loadStory(data.videos[0], false);
   });
 
-  // Initial Boot
   loadStory(currentVideo, false);
 });

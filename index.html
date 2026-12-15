@@ -14,7 +14,6 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Desktop Backdrop & Phone Shell -->
   <div class="desktop-stage">
     <main class="phone-shell" id="app-shell" aria-label="News Site Mobile Application">
       
@@ -41,10 +40,9 @@
         </button>
       </header>
 
-      <!-- ROW 2: VIDEO ROW (1080x1080 / 1:1 Aspect Ratio Scaled Full Width) -->
+      <!-- ROW 2: VIDEO ROW (1080x1080 Square Scaled Full Width) -->
       <section class="row-video" aria-label="Featured Broadcast Video">
         <div class="video-square-frame">
-          <!-- Embed Container (Supports YouTube/Vimeo/Iframe embeds dynamically) -->
           <div class="embed-wrapper" id="video-embed-container">
             <iframe
               id="video-iframe"
@@ -56,7 +54,6 @@
             </iframe>
           </div>
 
-          <!-- Aesthetic Broadcast Overlay (Matches Screenshot Design, Fades on Play) -->
           <div class="broadcast-poster-overlay" id="broadcast-overlay">
             <img id="video-poster-img" src="" alt="Broadcast Anchor" />
             <div class="broadcast-bug">
@@ -76,7 +73,6 @@
               </div>
             </div>
 
-            <!-- Custom Aesthetic Player Bar -->
             <div class="custom-player-bar">
               <button class="player-ctrl-btn" id="btn-play-toggle" aria-label="Play or Pause Video">
                 <svg id="icon-play-state" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -108,7 +104,7 @@
         </div>
       </section>
 
-      <!-- ROW 3: AD ROW (Associated with Active Video) -->
+      <!-- ROW 3: AD ROW -->
       <section class="row-ad" aria-label="Sponsored Advertisement">
         <a href="#sponsor" class="ad-banner-card" id="ad-container" target="_blank" rel="noopener noreferrer">
           <div class="ad-copy">
@@ -122,11 +118,11 @@
         </a>
       </section>
 
-      <!-- ROW 4: RELATED CONTENT ROW (Minimum 3 Thumbnails + Scroll Arrow) -->
-      <section class="row-related" aria-label="Top Stories Carousel">
+      <!-- ROW 4A: RELATED VIDEOS CAROUSEL -->
+      <section class="row-related" aria-label="Related Videos Carousel">
         <div class="related-header">
-          <span class="related-title">TOP STORIES</span>
-          <button class="view-all-btn" id="btn-carousel-next" aria-label="Next Stories">
+          <span class="related-title">RELATED VIDEOS</span>
+          <button class="view-all-btn" id="btn-related-next" aria-label="Next Related Videos">
             View All
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
@@ -135,10 +131,8 @@
         </div>
 
         <div class="carousel-wrapper">
-          <div class="carousel-track" id="related-carousel">
-            <!-- Populated dynamically via app.js from data.js -->
-          </div>
-          <button class="carousel-arrow-btn" id="btn-scroll-right" aria-label="Scroll more stories">
+          <div class="carousel-track" id="related-carousel"></div>
+          <button class="carousel-arrow-btn" id="btn-scroll-related" aria-label="Scroll more related videos">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
@@ -146,7 +140,29 @@
         </div>
       </section>
 
-      <!-- ROW 5: CONTROLS ROW (Home, Personalise, Share, Search, Login/Profile) -->
+      <!-- ROW 4B: OTHER STORIES CAROUSEL -->
+      <section class="row-related row-other-stories" aria-label="Other Stories Carousel">
+        <div class="related-header">
+          <span class="related-title">OTHER STORIES</span>
+          <button class="view-all-btn" id="btn-other-next" aria-label="Next Other Stories">
+            View All
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <div class="carousel-wrapper">
+          <div class="carousel-track" id="other-stories-carousel"></div>
+          <button class="carousel-arrow-btn" id="btn-scroll-other" aria-label="Scroll more other stories">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ROW 5: CONTROLS ROW (Home, Personalise, Share, Search, Profile) -->
       <nav class="row-controls" aria-label="Primary Navigation">
         <button class="nav-item active" data-view="home">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -199,7 +215,7 @@
         </button>
       </nav>
 
-      <!-- MODAL / DRAWER VIEWS FOR SECONDARY PAGES (Personalise, Share, Search, Profile, Menu) -->
+      <!-- DRAWER FOR SECONDARY PAGES -->
       <div class="subview-drawer" id="subview-drawer" aria-hidden="true">
         <div class="drawer-header">
           <h2 id="drawer-title">Menu</h2>
@@ -210,12 +226,10 @@
             </svg>
           </button>
         </div>
-        <div class="drawer-body" id="drawer-body">
-          <!-- Injected dynamically based on active control button -->
-        </div>
+        <div class="drawer-body" id="drawer-body"></div>
       </div>
 
-      <!-- Landscape Lock Warning Overlay (For Mobile Devices Rotated Horizontally) -->
+      <!-- Landscape Lock Notice -->
       <div class="orientation-lock-notice" role="alert">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#d4af37" stroke-width="2">
           <rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect>
