@@ -1,31 +1,48 @@
 /**
  * app.js
- * Handles video switching, dynamic ad syncing, dual carousel scrolling
- * (Related Videos + Other Stories), Web Speech API script playback on image click,
- * portrait orientation lock, and control-row navigation views.
+ * - Related Videos row (max 8 items)
+ * - Dedicated row per news genre: Technology, Business, Science, Economics, Markets
+ * - Real images from news APIs with automatic fallback on load error
+ * - ElevenLabs MP3 playback on story image/thumbnail click (no Web Speech API)
  */
-document.addEventListener("DOMContentLoaded", () => {
-  const data = window.NEWS_DATA || { videos: [], otherStories: [], topics: [] };
-  const allStories = [...(data.videos || []), ...(data.otherStories || [])];
-  let currentVideo =
-    allStories.find((v) => v.id === data.defaultVideoId) ||
-    (data.videos && data.videos[0]) ||
-    null;
-  let selectedTopics = new Set(["Business", "Technology", "Science", "Economics", "Markets"]);
+document.addEventListener("DOMContentLoaded", async () => {
+  const GENRES = ["Technology", "Business", "Science", "Economics", "Markets"];
+  const MAX_RELATED_VIDEOS = 8;
+  const FALLBACK_IMAGE =
+    "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1080&q=80";
+
+  const baseData = window.NEWS_DATA || { videos: [], otherStories: [], topics: GENRES };
+  let relatedVideos = (baseData.videos || []).slice(0, MAX_RELATED_VIDEOS);
+  let storiesByGenre = {
+    Technology: [],
+    Business: [],
+    Science: [],
+    Economics: [],
+    Markets: []
+  };
+
+  const seedPool = [...(baseData.videos || []), ...(baseData.otherStories || [])];
+  GENRES.forEach((genre, idx) => {
+    const matching = seedPool.filter(
+      (s) => (s.category || "").toLowerCase() === genre.toLowerCase()
+    );
+    storiesByGenre[genre] = matching.length
+      ? matching
+      : [seedPool[idx % Math.max(1, seedPool.length)]].filter(Boolean);
+  });
+
+  let allStories = [...relatedVideos, ...Object.values(storiesByGenre).flat()];
+  let currentStory = relatedVideos[0] || allStories[0] || null;
+  let selectedTopics = new Set(GENRES);
+
+  // Dedicated HTML5 Audio element for ElevenLabs MP3 voiceovers
+  const voiceAudio = new Audio();
+  voiceAudio.preload = "auto";
 
   if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock("portrait").catch(() => {});
   }
 
-  // Warm up browser speech synthesis voices where supported
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.getVoices();
-    window.speechSynthesis.onvoiceschanged = () => {
-      window.speechSynthesis.getVoices();
-    };
-  }
-
-  // DOM References
   const videoIframe = document.getElementById("video-iframe");
   const broadcastOverlay = document.getElementById("broadcast-overlay");
   const videoPosterImg = document.getElementById("video-poster-img");
@@ -33,6 +50,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const videoCategory = document.getElementById("video-category");
   const videoTicker = document.getElementById("video-ticker");
   const videoDuration = document.getElementById("video-duration");
+  const audioStatusBadge = document.getElementById("audio-status-badge");
+  const storySourceLabel = document.getElementById("story-source-label");
+  const audioProgressFill = document.getElementById("audio-progress-fill");
+  const audioProgressThumb = document.getElementById("audio-progress-thumb");
 
   const adContainer = document.getElementById("ad-container");
   const adBrand = document.getElementById("ad-brand");
@@ -41,75 +62,180 @@ document.addEventListener("DOMContentLoaded", () => {
   const adImage = document.getElementById("ad-image");
 
   const relatedCarouselTrack = document.getElementById("related-carousel");
-  const otherStoriesTrack = document.getElementById("other-stories-carousel");
+  const genreRowsContainer = document.getElementById("genre-rows-container");
   const drawer = document.getElementById("subview-drawer");
   const drawerTitle = document.getElementById("drawer-title");
   const drawerBody = document.getElementById("drawer-body");
   const navButtons = document.querySelectorAll(".nav-item");
 
-  if (videoPosterImg) {
-    videoPosterImg.style.cursor = "pointer";
+  function setAudioBadge(text, speaking = false) {
+    if (!audioStatusBadge) return;
+    audioStatusBadge.textContent = text;
+    audioStatusBadge.classList.toggle("is-speaking", speaking);
   }
 
-  /**
-   * Speaks the story's cleared broadcast script via Web Speech API.
-   * Clicking the active image again while speaking stops speech.
-   */
-  function speakStoryScript(storyObj, forceRestart = false) {
-    const scriptText = storyObj && typeof storyObj.script === "string"
-      ? storyObj.script.trim()
-      : "";
-
-    if (!scriptText) {
-      return;
-    }
-
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      console.warn("Web Speech API is not supported in this browser.");
-      return;
-    }
-
-    const wasSpeaking = window.speechSynthesis.speaking;
-    window.speechSynthesis.cancel();
-
-    if (wasSpeaking && !forceRestart) {
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(scriptText);
-    utterance.lang = "en-GB";
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-
-    const voices = window.speechSynthesis.getVoices();
-    const britishOrEnglishVoice =
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-gb")) ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
-
-    if (britishOrEnglishVoice) {
-      utterance.voice = britishOrEnglishVoice;
-    }
-
-    window.speechSynthesis.speak(utterance);
+  function stopVoiceAudio() {
+    voiceAudio.pause();
+    voiceAudio.currentTime = 0;
+    if (audioProgressFill) audioProgressFill.style.width = "0%";
+    if (audioProgressThumb) audioProgressThumb.style.left = "0%";
+    setAudioBadge("TAP IMAGE FOR VOICE", false);
   }
 
-  /**
-   * Loads a story/video object into Row 2, updates its paired Ad in Row 3,
-   * and refreshes active highlights in both Row 4A and Row 4B.
-   */
-  function loadStory(videoObj, autoStartEmbed = false) {
-    if (!videoObj) return;
-    currentVideo = videoObj;
+  voiceAudio.addEventListener("timeupdate", () => {
+    if (!voiceAudio.duration || !Number.isFinite(voiceAudio.duration)) return;
+    const pct = Math.min(100, Math.max(0, (voiceAudio.currentTime / voiceAudio.duration) * 100));
+    if (audioProgressFill) audioProgressFill.style.width = `${pct}%`;
+    if (audioProgressThumb) audioProgressThumb.style.left = `${pct}%`;
+    const curSec = Math.floor(voiceAudio.currentTime);
+    const durSec = Math.floor(voiceAudio.duration);
+    if (videoDuration) {
+      videoDuration.textContent = `${Math.floor(curSec / 60)}:${String(curSec % 60).padStart(2, "0")} / ${Math.floor(durSec / 60)}:${String(durSec % 60).padStart(2, "0")}`;
+    }
+  });
 
-    if (videoPosterImg) videoPosterImg.src = videoObj.posterImg || "";
-    if (videoHeadline) videoHeadline.textContent = videoObj.title || "";
-    if (videoCategory) videoCategory.textContent = (videoObj.category || "").toUpperCase();
-    if (videoTicker) videoTicker.textContent = videoObj.ticker || "";
-    if (videoDuration) videoDuration.textContent = videoObj.duration || "";
+  voiceAudio.addEventListener("ended", () => {
+    stopVoiceAudio();
+  });
+
+  voiceAudio.addEventListener("error", () => {
+    setAudioBadge("MP3 NOT FOUND", false);
+  });
+
+  function playElevenLabsStoryAudio(storyObj, forceRestart = false) {
+    const audioUrl =
+      storyObj && typeof storyObj.audioUrl === "string" ? storyObj.audioUrl.trim() : "";
+
+    if (!audioUrl) {
+      setAudioBadge("NO MP3 IN STORY", false);
+      return;
+    }
+
+    const cleanPath = audioUrl.replace(/^\.\//, "");
+    const isSameTrack = Boolean(voiceAudio.src) && voiceAudio.src.endsWith(cleanPath);
+    const isPlayingNow = isSameTrack && !voiceAudio.paused;
+
+    if (isPlayingNow && !forceRestart) {
+      stopVoiceAudio();
+      return;
+    }
+
+    voiceAudio.pause();
+    voiceAudio.currentTime = 0;
+    voiceAudio.src = audioUrl;
+    setAudioBadge("PLAYING VOICE", true);
+
+    const playPromise = voiceAudio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        setAudioBadge("TAP TO PLAY AUDIO", false);
+      });
+    }
+  }
+
+  function applyImageWithFallback(imgEl, primaryUrl) {
+    if (!imgEl) return;
+    imgEl.onerror = () => {
+      imgEl.onerror = null;
+      imgEl.src = FALLBACK_IMAGE;
+    };
+    imgEl.src = primaryUrl && primaryUrl.trim() ? primaryUrl.trim() : FALLBACK_IMAGE;
+  }
+
+  function renderCarousel(trackElement, items) {
+    if (!trackElement) return;
+    trackElement.innerHTML = "";
+
+    items.forEach((story) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `story-card ${currentStory && story.id === currentStory.id ? "active" : ""}`;
+      card.setAttribute("aria-label", story.shortCaption || story.title || "Story");
+
+      const img = document.createElement("img");
+      img.alt = story.shortCaption || story.title || "News story";
+      img.loading = "lazy";
+      applyImageWithFallback(img, story.thumbnailImg || story.image || story.posterImg);
+
+      const caption = document.createElement("div");
+      caption.className = "story-card-caption";
+      caption.textContent = story.shortCaption || story.title || "";
+
+      card.appendChild(img);
+      card.appendChild(caption);
+
+      card.addEventListener("click", () => {
+        closeDrawer();
+        setActiveNav("home");
+        loadStory(story, false);
+        playElevenLabsStoryAudio(story, true);
+      });
+
+      trackElement.appendChild(card);
+    });
+  }
+
+  function buildGenreSections() {
+    if (!genreRowsContainer) return;
+    genreRowsContainer.innerHTML = "";
+
+    GENRES.forEach((genre) => {
+      if (!selectedTopics.has(genre)) return;
+      const items = storiesByGenre[genre] || [];
+      if (!items.length) return;
+
+      const trackId = `genre-track-${genre.toLowerCase()}`;
+      const section = document.createElement("section");
+      section.className = "row-related";
+      section.setAttribute("aria-label", `${genre} Stories`);
+
+      section.innerHTML = `
+        <div class="related-header">
+          <span class="related-title">${genre.toUpperCase()}</span>
+          <button type="button" class="view-all-btn" data-scroll-target="${trackId}" aria-label="Scroll ${genre}">
+            More
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+        <div class="carousel-wrapper">
+          <div class="carousel-track" id="${trackId}"></div>
+          <button type="button" class="carousel-arrow-btn" data-scroll-target="${trackId}" aria-label="Scroll right on ${genre}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+      `;
+
+      genreRowsContainer.appendChild(section);
+      const trackEl = section.querySelector(`#${trackId}`);
+      renderCarousel(trackEl, items);
+    });
+
+    wireScrollButtons();
+  }
+
+  function loadStory(storyObj, autoStartEmbed = false) {
+    if (!storyObj) return;
+    currentStory = storyObj;
+
+    applyImageWithFallback(
+      videoPosterImg,
+      storyObj.posterImg || storyObj.image || storyObj.thumbnailImg
+    );
+    if (videoHeadline) videoHeadline.textContent = storyObj.title || "";
+    if (videoCategory) videoCategory.textContent = (storyObj.category || "NEWS").toUpperCase();
+    if (videoTicker) videoTicker.textContent = storyObj.ticker || `${storyObj.category || "MY NEWS"}`;
+    if (videoDuration) videoDuration.textContent = storyObj.duration || "0:45 / 1:00";
+    if (storySourceLabel) {
+      storySourceLabel.textContent = storyObj.audioUrl ? "ELEVENLABS READY" : "NO MP3 GENERATED";
+    }
 
     if (videoIframe && broadcastOverlay) {
-      if (autoStartEmbed && videoObj.embedUrl) {
-        videoIframe.src = videoObj.embedUrl;
+      if (autoStartEmbed && storyObj.embedUrl) {
+        videoIframe.src = storyObj.embedUrl;
         broadcastOverlay.classList.add("is-playing");
       } else {
         videoIframe.src = "";
@@ -117,96 +243,139 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    const ad = videoObj.associatedAd || {};
-    if (adBrand) adBrand.textContent = ad.brand || "";
-    if (adHeadline) adHeadline.textContent = ad.headline || "";
-    if (adCta) adCta.textContent = ad.cta || "";
-    if (adImage) adImage.src = ad.imageUrl || "";
+    const ad = storyObj.associatedAd || {};
+    if (adBrand) adBrand.textContent = ad.brand || "MY NEWS SPONSOR";
+    if (adHeadline) adHeadline.textContent = ad.headline || "Featured Partner";
+    if (adCta) adCta.textContent = ad.cta || "Learn More";
+    if (adImage) applyImageWithFallback(adImage, ad.imageUrl);
     if (adContainer) adContainer.href = ad.targetUrl || "#";
 
-    renderCarousel(relatedCarouselTrack, data.videos || []);
-    renderCarousel(otherStoriesTrack, data.otherStories || []);
+    renderCarousel(relatedCarouselTrack, relatedVideos.slice(0, MAX_RELATED_VIDEOS));
+    buildGenreSections();
   }
 
-  /**
-   * Populates a carousel container with thumbnail cards.
-   * Clicking a card selects the story and speaks its cleared script.
-   */
-  function renderCarousel(trackElement, items) {
-    if (!trackElement) return;
-    trackElement.innerHTML = "";
+  async function hydrateFromClearedFeed() {
+    try {
+      const res = await fetch(`./data/cleared_stories.json?t=${Date.now()}`, {
+        cache: "no-store"
+      });
+      if (!res.ok) return;
 
-    items.forEach((video) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = `story-card ${currentVideo && video.id === currentVideo.id ? "active" : ""}`;
-      card.setAttribute("aria-label", `${video.shortCaption || video.title} — click to read aloud`);
-      card.innerHTML = `
-        <img src="${video.thumbnailImg}" alt="${video.shortCaption || video.title}" loading="lazy" />
-        <div class="story-card-caption">${video.shortCaption || video.title}</div>
-      `;
+      const repo = await res.json();
+      const clearedList = Array.isArray(repo.clearedFlat)
+        ? repo.clearedFlat.filter((item) => item.status === "_cleared")
+        : [];
 
-      const imgEl = card.querySelector("img");
-      if (imgEl) {
-        imgEl.style.cursor = "pointer";
-      }
+      if (!clearedList.length) return;
 
-      card.addEventListener("click", () => {
-        closeDrawer();
-        setActiveNav("home");
-        loadStory(video, false);
-        speakStoryScript(video, true);
+      const mappedAll = clearedList.map((item, index) => {
+        const apiImg = (item.image || "").trim() || FALLBACK_IMAGE;
+        const genre =
+          GENRES.find(
+            (g) => g.toLowerCase() === String(item.category || "").toLowerCase()
+          ) || "Business";
+
+        return {
+          id: item.id,
+          status: item.status,
+          veracityScore: item.veracityScore,
+          category: genre,
+          title: item.title,
+          script: item.script,
+          audioUrl: item.audioUrl || "",
+          image: apiImg,
+          posterImg: apiImg,
+          thumbnailImg: apiImg,
+          shortCaption: item.title,
+          ticker: `${genre.toUpperCase()} • VERIFIED`,
+          duration: "0:45 / 1:00",
+          embedUrl: "",
+          associatedAd:
+            (baseData.videos &&
+              baseData.videos[index % Math.max(1, baseData.videos.length)]?.associatedAd) || {
+              brand: "MY NEWS PARTNER",
+              headline: "Sponsored Briefing",
+              cta: "Explore",
+              imageUrl: FALLBACK_IMAGE,
+              targetUrl: "#"
+            }
+        };
       });
 
-      trackElement.appendChild(card);
+      relatedVideos = mappedAll.slice(0, MAX_RELATED_VIDEOS);
+
+      GENRES.forEach((genre) => {
+        storiesByGenre[genre] = mappedAll.filter((s) => s.category === genre);
+      });
+
+      allStories = [...relatedVideos, ...mappedAll];
+      const firstStory = relatedVideos[0] || mappedAll[0];
+      if (firstStory) {
+        loadStory(firstStory, false);
+      }
+    } catch {
+      // Keep initial stories when JSON feed is unavailable
+    }
+  }
+
+  function wireScrollButtons() {
+    document.querySelectorAll("[data-scroll-target]").forEach((btn) => {
+      if (btn.dataset.scrollBound === "true") return;
+      btn.dataset.scrollBound = "true";
+      btn.addEventListener("click", () => {
+        const targetId = btn.dataset.scrollTarget;
+        const trackEl = document.getElementById(targetId);
+        if (!trackEl) return;
+        const step = trackEl.clientWidth * 0.72;
+        if (trackEl.scrollLeft + trackEl.clientWidth >= trackEl.scrollWidth - 5) {
+          trackEl.scrollTo({ left: 0, behavior: "smooth" });
+        } else {
+          trackEl.scrollBy({ left: step, behavior: "smooth" });
+        }
+      });
     });
   }
 
-  // Clicking the main story poster image speaks the active story's script
   if (videoPosterImg) {
     videoPosterImg.addEventListener("click", (e) => {
       e.stopPropagation();
-      speakStoryScript(currentVideo, false);
+      playElevenLabsStoryAudio(currentStory, false);
     });
   }
 
-  // Play Button on Overlay starts the Embed URL and stops speech synthesis
   const btnPlayToggle = document.getElementById("btn-play-toggle");
   if (btnPlayToggle) {
     btnPlayToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      if (currentVideo && currentVideo.embedUrl && videoIframe && broadcastOverlay) {
-        videoIframe.src = currentVideo.embedUrl;
+      if (currentStory && currentStory.audioUrl) {
+        playElevenLabsStoryAudio(currentStory, false);
+      } else if (currentStory && currentStory.embedUrl && videoIframe && broadcastOverlay) {
+        stopVoiceAudio();
+        videoIframe.src = currentStory.embedUrl;
         broadcastOverlay.classList.add("is-playing");
       }
     });
   }
 
-  // Carousel Horizontal Scroll Helper
-  function scrollTrackRight(trackElement) {
-    if (!trackElement) return;
-    const scrollAmount = trackElement.clientWidth * 0.68;
-    if (trackElement.scrollLeft + trackElement.clientWidth >= trackElement.scrollWidth - 5) {
-      trackElement.scrollTo({ left: 0, behavior: "smooth" });
-    } else {
-      trackElement.scrollBy({ left: scrollAmount, behavior: "smooth" });
-    }
+  const btnMuteToggle = document.getElementById("btn-mute-toggle");
+  if (btnMuteToggle) {
+    btnMuteToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      voiceAudio.muted = !voiceAudio.muted;
+    });
   }
 
-  const btnScrollRelated = document.getElementById("btn-scroll-related");
-  const btnRelatedNext = document.getElementById("btn-related-next");
-  const btnScrollOther = document.getElementById("btn-scroll-other");
-  const btnOtherNext = document.getElementById("btn-other-next");
+  const btnExpandVideo = document.getElementById("btn-expand-video");
+  if (btnExpandVideo) {
+    const frameEl = document.querySelector(".video-square-frame");
+    btnExpandVideo.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (frameEl && frameEl.requestFullscreen) {
+        frameEl.requestFullscreen().catch(() => {});
+      }
+    });
+  }
 
-  if (btnScrollRelated) btnScrollRelated.addEventListener("click", () => scrollTrackRight(relatedCarouselTrack));
-  if (btnRelatedNext) btnRelatedNext.addEventListener("click", () => scrollTrackRight(relatedCarouselTrack));
-  if (btnScrollOther) btnScrollOther.addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
-  if (btnOtherNext) btnOtherNext.addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
-
-  // Navigation & Drawer Management
   function setActiveNav(viewName) {
     navButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === viewName);
@@ -226,15 +395,17 @@ document.addEventListener("DOMContentLoaded", () => {
     drawer.setAttribute("aria-hidden", "false");
 
     if (viewName === "personalise") {
-      drawerTitle.textContent = "Personalise Your Feed";
+      drawerTitle.textContent = "Personalise Genres";
       drawerBody.innerHTML = `
-        <p style="font-size:0.84rem;color:#cbd5e1;">Select categories to tailor your My News feed:</p>
+        <p style="font-size:0.84rem;color:#cbd5e1;">Toggle which genre rows appear on My News:</p>
         <div class="chip-grid" id="topic-chips">
-          ${(data.topics || []).map((t) => `
-            <button type="button" class="topic-chip ${selectedTopics.has(t) ? "selected" : ""}" data-topic="${t}">${t}</button>
-          `).join("")}
+          ${GENRES.map(
+            (g) => `
+            <button type="button" class="topic-chip ${selectedTopics.has(g) ? "selected" : ""}" data-topic="${g}">${g}</button>
+          `
+          ).join("")}
         </div>
-        <button type="button" class="ui-btn-primary" id="btn-save-prefs">Save Preferences</button>
+        <button type="button" class="ui-btn-primary" id="btn-save-prefs">Apply Genres</button>
       `;
 
       drawerBody.querySelectorAll(".topic-chip").forEach((chip) => {
@@ -249,13 +420,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const savePrefsBtn = document.getElementById("btn-save-prefs");
       if (savePrefsBtn) {
         savePrefsBtn.addEventListener("click", () => {
+          buildGenreSections();
           closeDrawer();
           setActiveNav("home");
         });
       }
     } else if (viewName === "share") {
       const shareUrl = window.location.href;
-      const activeTitle = currentVideo ? currentVideo.title : "My News";
+      const activeTitle = currentStory ? currentStory.title : "My News";
       drawerTitle.textContent = "Share Story";
       drawerBody.innerHTML = `
         <p style="font-size:0.84rem;color:#cbd5e1;">Share <strong>"${activeTitle}"</strong>:</p>
@@ -264,7 +436,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button type="button" class="share-btn" id="btn-copy-link">Copy Link</button>
           <a class="share-btn" style="text-decoration:none;" href="mailto:?subject=${encodeURIComponent(activeTitle)}&body=${encodeURIComponent(shareUrl)}">Email</a>
           <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(activeTitle)}&url=${encodeURIComponent(shareUrl)}">X / Twitter</a>
-          <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`${activeTitle}${shareUrl}`)}">WhatsApp</a>
+          <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`${activeTitle} ${shareUrl}`)}">WhatsApp</a>
         </div>
       `;
 
@@ -278,7 +450,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (viewName === "search") {
       drawerTitle.textContent = "Search News Stories";
       drawerBody.innerHTML = `
-        <input class="ui-input" type="search" id="search-input" placeholder="Search headlines, categories..." autofocus />
+        <input class="ui-input" type="search" id="search-input" placeholder="Search headlines, genres..." autofocus />
         <div id="search-results" style="display:flex;flex-direction:column;gap:8px;"></div>
       `;
 
@@ -310,7 +482,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const chosen = allStories.find((v) => v.id === btn.dataset.vid);
             if (chosen) {
               loadStory(chosen, false);
-              speakStoryScript(chosen, true);
+              playElevenLabsStoryAudio(chosen, true);
             }
             closeDrawer();
             setActiveNav("home");
@@ -337,26 +509,24 @@ document.addEventListener("DOMContentLoaded", () => {
           drawerBody.innerHTML = `
             <div style="padding:12px;background:#131e31;border-radius:8px;border:1px solid #c9a44c;">
               <strong style="color:#c9a44c;">Signed in as Guest Viewer</strong>
-              <p style="font-size:0.8rem;color:#cbd5e1;margin-top:4px;">Active Categories: ${Array.from(selectedTopics).join(", ")}</p>
+              <p style="font-size:0.8rem;color:#cbd5e1;margin-top:4px;">Active Genres: ${Array.from(selectedTopics).join(", ")}</p>
             </div>
           `;
         });
       }
     } else if (viewName === "menu") {
-      drawerTitle.textContent = "My News Categories";
-      drawerBody.innerHTML = (data.categories || data.topics || [])
-        .map(
-          (cat) => `
-        <button type="button" class="share-btn" style="text-align:left;" data-menu-topic="${cat}">${cat}</button>
+      drawerTitle.textContent = "News Genres";
+      drawerBody.innerHTML = GENRES.map(
+        (genre) => `
+        <button type="button" class="share-btn" style="text-align:left;" data-menu-genre="${genre}">${genre}</button>
       `
-        )
-        .join("");
-      drawerBody.querySelectorAll("[data-menu-topic]").forEach((btn) => {
+      ).join("");
+      drawerBody.querySelectorAll("[data-menu-genre]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const cat = btn.dataset.menuTopic;
-          const match = allStories.find(
-            (s) => s.category && s.category.toLowerCase() === cat.toLowerCase()
-          );
+          const genre = btn.dataset.menuGenre;
+          const match =
+            (storiesByGenre[genre] && storiesByGenre[genre][0]) ||
+            allStories.find((s) => s.category === genre);
           if (match) {
             loadStory(match, false);
           }
@@ -396,11 +566,12 @@ document.addEventListener("DOMContentLoaded", () => {
     brandHomeTrigger.addEventListener("click", () => {
       closeDrawer();
       setActiveNav("home");
-      if (data.videos && data.videos[0]) {
-        loadStory(data.videos[0], false);
+      if (currentStory) {
+        loadStory(currentStory, false);
       }
     });
   }
 
-  loadStory(currentVideo, false);
+  loadStory(currentStory, false);
+  await hydrateFromClearedFeed();
 });
