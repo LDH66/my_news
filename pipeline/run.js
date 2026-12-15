@@ -2,7 +2,7 @@
  * pipeline/run.js
  * Runs the My News pipeline across:
  * - 4 News APIs: NewsData.io, NewsAPI, The Guardian, Currents
- * - 5 Categories: Business, Technology, Science, Economics, Markets (up to 20 raw per category)
+ * - 5 Categories: Technology, Business, Science, Economics, Markets (up to 20 raw per category)
  * - LLM1 (Writer): OpenAI (OPENAI_KEY)
  * - LLM2 (Editor): Google Gemini (GEMINI_API_KEY) — requires >95% accuracy for `_cleared`
  * - Voiceover: ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID) saved to ./audio/<id>.mp3
@@ -17,19 +17,19 @@ const OUTPUT_JSON_PATH = path.join(REPO_ROOT, "data", "cleared_stories.json");
 const AUDIO_DIR_PATH = path.join(REPO_ROOT, "audio");
 
 const CATEGORY_CONFIG = {
-  Business: {
-    newsDataCat: "business",
-    newsApiCat: "business",
-    guardianSection: "business",
-    currentsCat: "business",
-    query: "business"
-  },
   Technology: {
     newsDataCat: "technology",
     newsApiCat: "technology",
     guardianSection: "technology",
     currentsCat: "technology",
     query: "technology"
+  },
+  Business: {
+    newsDataCat: "business",
+    newsApiCat: "business",
+    guardianSection: "business",
+    currentsCat: "business",
+    query: "business"
   },
   Science: {
     newsDataCat: "science",
@@ -62,6 +62,14 @@ function sanitizeId(raw) {
     .slice(0, 60) || "story";
 }
 
+function cleanImageUrl(rawUrl) {
+  const val = String(rawUrl || "").trim();
+  if (!val || val.toLowerCase() === "none" || val.toLowerCase() === "null") {
+    return "";
+  }
+  return val.startsWith("http://") ? val.replace("http://", "https://") : val;
+}
+
 /**
  * 1. NewsData.io Fetcher
  */
@@ -88,7 +96,7 @@ async function fetchNewsDataIo(category, limit = 20) {
     description: item.description || "",
     content: item.content || item.description || "",
     url: item.link || "",
-    image: item.image_url || "",
+    image: cleanImageUrl(item.image_url),
     publishedAt: item.pubDate || null
   }));
 }
@@ -122,7 +130,7 @@ async function fetchNewsApi(category, limit = 20) {
     description: item.description || "",
     content: item.content || item.description || "",
     url: item.url || "",
-    image: item.urlToImage || "",
+    image: cleanImageUrl(item.urlToImage),
     publishedAt: item.publishedAt || null
   }));
 }
@@ -156,7 +164,7 @@ async function fetchGuardianApi(category, limit = 20) {
     description: item.fields?.trailText || "",
     content: item.fields?.bodyText || item.fields?.trailText || "",
     url: item.webUrl || "",
-    image: item.fields?.thumbnail || "",
+    image: cleanImageUrl(item.fields?.thumbnail),
     publishedAt: item.webPublicationDate || null
   }));
 }
@@ -186,7 +194,7 @@ async function fetchCurrentsApi(category, limit = 20) {
     description: item.description || "",
     content: item.description || "",
     url: item.url || "",
-    image: item.image && item.image !== "None" ? item.image : "",
+    image: cleanImageUrl(item.image),
     publishedAt: item.published || null
   }));
 }
@@ -207,7 +215,7 @@ async function callOpenAIWriter({ systemPrompt, userPrompt }) {
       Authorization: `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: process.env.OPENAI_WRITER_MODEL || "gpt-6.1-terra",
+      model: process.env.OPENAI_WRITER_MODEL || "gpt-6.1-sol",
       temperature: 0.2,
       messages: [
         { role: "system", content: systemPrompt },
@@ -227,7 +235,6 @@ async function callOpenAIWriter({ systemPrompt, userPrompt }) {
 
 /**
  * LLM2 ("Editor"): Google Gemini via GEMINI_API_KEY
- * Audits script against source data and returns {"accuracy": <number>, "feedback": "<string>"}
  */
 async function callGeminiEditor({ systemPrompt, userPrompt }) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -235,7 +242,7 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
     throw new Error("Missing GEMINI_API_KEY environment variable.");
   }
 
-  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-3.8-flash";
+  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-4-hydrogen";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(endpoint, {
