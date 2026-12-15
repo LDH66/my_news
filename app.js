@@ -1,31 +1,25 @@
 /**
  * app.js
  * Handles video switching, dynamic ad syncing, dual carousel scrolling
- * (Related Videos + Other Stories), Web Speech API script playback on image click,
+ * (Related Videos + Other Stories), ElevenLabs audio playback on image click,
  * portrait orientation lock, and control-row navigation views.
  */
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   const data = window.NEWS_DATA || { videos: [], otherStories: [], topics: [] };
-  const allStories = [...(data.videos || []), ...(data.otherStories || [])];
+  let allStories = [...(data.videos || []), ...(data.otherStories || [])];
   let currentVideo =
     allStories.find((v) => v.id === data.defaultVideoId) ||
     (data.videos && data.videos[0]) ||
     null;
   let selectedTopics = new Set(["Business", "Technology", "Science", "Economics", "Markets"]);
 
+  const voiceAudio = new Audio();
+  voiceAudio.preload = "none";
+
   if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock("portrait").catch(() => {});
   }
 
-  // Warm up browser speech synthesis voices where supported
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.getVoices();
-    window.speechSynthesis.onvoiceschanged = () => {
-      window.speechSynthesis.getVoices();
-    };
-  }
-
-  // DOM References
   const videoIframe = document.getElementById("video-iframe");
   const broadcastOverlay = document.getElementById("broadcast-overlay");
   const videoPosterImg = document.getElementById("video-poster-img");
@@ -51,57 +45,38 @@ document.addEventListener("DOMContentLoaded", () => {
     videoPosterImg.style.cursor = "pointer";
   }
 
-  /**
-   * Speaks the story's cleared broadcast script via Web Speech API.
-   * Clicking the active image again while speaking stops speech.
-   */
-  function speakStoryScript(storyObj, forceRestart = false) {
-    const scriptText = storyObj && typeof storyObj.script === "string"
-      ? storyObj.script.trim()
-      : "";
-
-    if (!scriptText) {
-      return;
-    }
-
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      console.warn("Web Speech API is not supported in this browser.");
-      return;
-    }
-
-    const wasSpeaking = window.speechSynthesis.speaking;
-    window.speechSynthesis.cancel();
-
-    if (wasSpeaking && !forceRestart) {
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(scriptText);
-    utterance.lang = "en-GB";
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-
-    const voices = window.speechSynthesis.getVoices();
-    const britishOrEnglishVoice =
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-gb")) ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
-
-    if (britishOrEnglishVoice) {
-      utterance.voice = britishOrEnglishVoice;
-    }
-
-    window.speechSynthesis.speak(utterance);
+  function stopVoiceAudio() {
+    voiceAudio.pause();
+    voiceAudio.currentTime = 0;
   }
 
-  /**
-   * Loads a story/video object into Row 2, updates its paired Ad in Row 3,
-   * and refreshes active highlights in both Row 4A and Row 4B.
-   */
+  function playElevenLabsStoryAudio(storyObj, forceRestart = false) {
+    const audioUrl = storyObj && typeof storyObj.audioUrl === "string"
+      ? storyObj.audioUrl.trim()
+      : "";
+
+    if (!audioUrl) {
+      return;
+    }
+
+    const isSameSource = voiceAudio.src && voiceAudio.src.endsWith(audioUrl.replace(/^\.\//, ""));
+    const isCurrentlyPlaying = isSameSource && !voiceAudio.paused;
+
+    if (isCurrentlyPlaying && !forceRestart) {
+      stopVoiceAudio();
+      return;
+    }
+
+    stopVoiceAudio();
+    voiceAudio.src = audioUrl;
+    voiceAudio.play().catch(() => {});
+  }
+
   function loadStory(videoObj, autoStartEmbed = false) {
     if (!videoObj) return;
     currentVideo = videoObj;
 
-    if (videoPosterImg) videoPosterImg.src = videoObj.posterImg || "";
+    if (videoPosterImg) videoPosterImg.src = videoObj.posterImg || videoObj.image || "";
     if (videoHeadline) videoHeadline.textContent = videoObj.title || "";
     if (videoCategory) videoCategory.textContent = (videoObj.category || "").toUpperCase();
     if (videoTicker) videoTicker.textContent = videoObj.ticker || "";
@@ -118,9 +93,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const ad = videoObj.associatedAd || {};
-    if (adBrand) adBrand.textContent = ad.brand || "";
-    if (adHeadline) adHeadline.textContent = ad.headline || "";
-    if (adCta) adCta.textContent = ad.cta || "";
+    if (adBrand) adBrand.textContent = ad.brand || "MY NEWS SPONSOR";
+    if (adHeadline) adHeadline.textContent = ad.headline || "Featured Partner";
+    if (adCta) adCta.textContent = ad.cta || "Learn More";
     if (adImage) adImage.src = ad.imageUrl || "";
     if (adContainer) adContainer.href = ad.targetUrl || "#";
 
@@ -128,10 +103,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCarousel(otherStoriesTrack, data.otherStories || []);
   }
 
-  /**
-   * Populates a carousel container with thumbnail cards.
-   * Clicking a card selects the story and speaks its cleared script.
-   */
   function renderCarousel(trackElement, items) {
     if (!trackElement) return;
     trackElement.innerHTML = "";
@@ -140,9 +111,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `story-card ${currentVideo && video.id === currentVideo.id ? "active" : ""}`;
-      card.setAttribute("aria-label", `${video.shortCaption || video.title} — click to read aloud`);
+      card.setAttribute("aria-label", `${video.shortCaption || video.title} — click to play voiceover`);
+      const thumb = video.thumbnailImg || video.image || video.posterImg || "";
       card.innerHTML = `
-        <img src="${video.thumbnailImg}" alt="${video.shortCaption || video.title}" loading="lazy" />
+        <img src="${thumb}" alt="${video.shortCaption || video.title}" loading="lazy" />
         <div class="story-card-caption">${video.shortCaption || video.title}</div>
       `;
 
@@ -155,29 +127,75 @@ document.addEventListener("DOMContentLoaded", () => {
         closeDrawer();
         setActiveNav("home");
         loadStory(video, false);
-        speakStoryScript(video, true);
+        playElevenLabsStoryAudio(video, true);
       });
 
       trackElement.appendChild(card);
     });
   }
 
-  // Clicking the main story poster image speaks the active story's script
+  async function hydrateFromClearedFeed() {
+    try {
+      const res = await fetch("./data/cleared_stories.json", { cache: "no-store" });
+      if (!res.ok) return;
+
+      const repo = await res.json();
+      const clearedList = Array.isArray(repo.clearedFlat)
+        ? repo.clearedFlat.filter((item) => item.status === "_cleared")
+        : [];
+
+      if (!clearedList.length) return;
+
+      const mapped = clearedList.map((item, index) => ({
+        id: item.id,
+        status: item.status,
+        veracityScore: item.veracityScore,
+        category: item.category || "Business",
+        title: item.title,
+        script: item.script,
+        audioUrl: item.audioUrl || "",
+        ticker: `${(item.category || "NEWS").toUpperCase()} • VERIFIED`,
+        duration: "0:45 / 1:00",
+        embedUrl: "",
+        posterImg: item.image || (data.videos[0] && data.videos[0].posterImg) || "",
+        thumbnailImg: item.image || (data.videos[0] && data.videos[0].thumbnailImg) || "",
+        shortCaption: item.title,
+        associatedAd:
+          (data.videos[index % Math.max(1, data.videos.length)] &&
+            data.videos[index % Math.max(1, data.videos.length)].associatedAd) || {
+            brand: "MY NEWS PARTNER",
+            headline: "Sponsored Briefing",
+            cta: "Explore",
+            imageUrl: "",
+            targetUrl: "#"
+          }
+      }));
+
+      data.videos = mapped.slice(0, Math.max(4, Math.ceil(mapped.length / 2)));
+      data.otherStories = mapped.slice(Math.max(4, Math.ceil(mapped.length / 2)));
+      if (!data.otherStories.length) {
+        data.otherStories = [...data.videos].reverse();
+      }
+
+      allStories = [...data.videos, ...data.otherStories];
+      loadStory(data.videos[0], false);
+    } catch {
+      // Keep placeholder `data.js` stories when JSON feed is not yet generated
+    }
+  }
+
   if (videoPosterImg) {
     videoPosterImg.addEventListener("click", (e) => {
       e.stopPropagation();
-      speakStoryScript(currentVideo, false);
+      playElevenLabsStoryAudio(currentVideo, false);
     });
   }
 
-  // Play Button on Overlay starts the Embed URL and stops speech synthesis
   const btnPlayToggle = document.getElementById("btn-play-toggle");
   if (btnPlayToggle) {
     btnPlayToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopVoiceAudio();
       if (currentVideo && currentVideo.embedUrl && videoIframe && broadcastOverlay) {
         videoIframe.src = currentVideo.embedUrl;
         broadcastOverlay.classList.add("is-playing");
@@ -185,7 +203,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Carousel Horizontal Scroll Helper
   function scrollTrackRight(trackElement) {
     if (!trackElement) return;
     const scrollAmount = trackElement.clientWidth * 0.68;
@@ -206,7 +223,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnScrollOther) btnScrollOther.addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
   if (btnOtherNext) btnOtherNext.addEventListener("click", () => scrollTrackRight(otherStoriesTrack));
 
-  // Navigation & Drawer Management
   function setActiveNav(viewName) {
     navButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === viewName);
@@ -264,7 +280,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button type="button" class="share-btn" id="btn-copy-link">Copy Link</button>
           <a class="share-btn" style="text-decoration:none;" href="mailto:?subject=${encodeURIComponent(activeTitle)}&body=${encodeURIComponent(shareUrl)}">Email</a>
           <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(activeTitle)}&url=${encodeURIComponent(shareUrl)}">X / Twitter</a>
-          <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`${activeTitle}${shareUrl}`)}">WhatsApp</a>
+          <a class="share-btn" style="text-decoration:none;" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(`${activeTitle} ${shareUrl}`)}">WhatsApp</a>
         </div>
       `;
 
@@ -310,7 +326,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const chosen = allStories.find((v) => v.id === btn.dataset.vid);
             if (chosen) {
               loadStory(chosen, false);
-              speakStoryScript(chosen, true);
+              playElevenLabsStoryAudio(chosen, true);
             }
             closeDrawer();
             setActiveNav("home");
@@ -403,4 +419,5 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   loadStory(currentVideo, false);
+  await hydrateFromClearedFeed();
 });
