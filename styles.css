@@ -21,7 +21,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Native document scroll so mobile browsers hide top & bottom chrome */
 html {
   width: 100%;
   min-height: 100%;
@@ -68,7 +67,6 @@ body {
   flex-direction: column;
 }
 
-/* Mobile Devices: Full-bleed edge-to-edge with natural vertical scroll */
 @media (max-width: 500px) {
   .desktop-stage {
     display: block;
@@ -84,12 +82,12 @@ body {
     border: none;
     box-shadow: none;
     overflow: visible;
-    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 /* ==========================================================================
-   ROW 1: MENU ROW (Sticky at Top)
+   ROW 1: MENU ROW
    ========================================================================== */
 .row-menu {
   position: sticky;
@@ -147,7 +145,7 @@ body {
 }
 
 /* ==========================================================================
-   ROW 2: VIDEO ROW (Full 1:1 1080x1080 Square — Never Compressed)
+   ROW 2: VIDEO / STORY STAGE
    ========================================================================== */
 .row-video {
   flex: 0 0 auto;
@@ -195,20 +193,21 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center top;
+  object-position: center;
+  cursor: pointer;
 }
 
 .broadcast-bug {
   position: relative;
   z-index: 2;
-  margin: 14px 0 0 14px;
+  margin: 12px 0 0 12px;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  background: rgba(10, 18, 32, 0.85);
+  background: rgba(10, 18, 32, 0.88);
   padding: 4px 8px;
   border-radius: 4px;
-  border-left: 3px solid var(--accent-crimson);
+  border-left: 3px solid var(--accent-gold);
   width: fit-content;
 }
 
@@ -217,12 +216,17 @@ body {
   color: #fff;
   font-size: 0.62rem;
   font-weight: 800;
-  padding: 1px 5px;
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+
+.bug-red.is-speaking {
+  background: #15803d;
 }
 
 .bug-sub {
   color: #e2e8f0;
-  font-size: 0.54rem;
+  font-size: 0.56rem;
   font-weight: 700;
   margin-top: 2px;
 }
@@ -232,7 +236,7 @@ body {
   z-index: 2;
   margin-top: auto;
   display: flex;
-  background: linear-gradient(180deg, rgba(11, 20, 38, 0.9) 0%, rgba(8, 15, 29, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(11, 20, 38, 0.9) 0%, rgba(8, 15, 29, 0.98) 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -247,7 +251,7 @@ body {
 }
 
 .lower-third-text h1 {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   line-height: 1.22;
   font-weight: 700;
   color: #ffffff;
@@ -255,7 +259,7 @@ body {
 }
 
 .ticker-line {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   color: #cbd5e1;
   display: flex;
   align-items: center;
@@ -263,7 +267,7 @@ body {
 }
 
 .ticker-cat {
-  color: #93c5fd;
+  color: var(--accent-gold);
   font-weight: 700;
 }
 
@@ -299,7 +303,7 @@ body {
 
 .progress-fill {
   height: 100%;
-  background: #ffffff;
+  background: var(--accent-gold);
 }
 
 .progress-thumb {
@@ -313,16 +317,16 @@ body {
 }
 
 .time-code {
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   color: #cbd5e1;
 }
 
 /* ==========================================================================
-   ROW 3: AD ROW (Full Uncompressed 92px Height)
+   ROW 3: AD ROW
    ========================================================================== */
 .row-ad {
-  flex: 0 0 92px;
-  height: 92px;
+  flex: 0 0 88px;
+  height: 88px;
   padding: 6px 10px;
   display: flex;
   align-items: center;
@@ -351,14 +355,14 @@ body {
 }
 
 .ad-brand {
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 800;
   color: #111c30;
   line-height: 1.05;
 }
 
 .ad-headline {
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 500;
   color: #1e293b;
   line-height: 1.15;
@@ -368,9 +372,9 @@ body {
   margin-top: 5px;
   background-color: #162238;
   color: #ffffff;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
-  padding: 4px 12px;
+  padding: 3px 11px;
   border-radius: 999px;
 }
 
@@ -383,26 +387,21 @@ body {
 }
 
 .ad-visual img {
-  max-height: 66px;
+  max-height: 62px;
   max-width: 100%;
   object-fit: contain;
   border-radius: 6px;
 }
 
 /* ==========================================================================
-   ROW 4A & 4B: RELATED VIDEOS & OTHER STORIES CAROUSELS
+   RELATED VIDEOS (MAX 8) & GENRE ROWS (Technology, Business, Science, Economics, Markets)
    ========================================================================== */
 .row-related {
   flex: 0 0 auto;
-  padding: 6px 10px 8px;
+  padding: 7px 10px 9px;
   display: flex;
   flex-direction: column;
-}
-
-.row-other-stories {
-  padding-top: 4px;
-  padding-bottom: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .related-header {
@@ -417,13 +416,14 @@ body {
   font-weight: 800;
   letter-spacing: 0.05em;
   color: #f8fafc;
+  text-transform: uppercase;
 }
 
 .view-all-btn {
   background: none;
   border: none;
   color: #cbd5e1;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -434,14 +434,14 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  height: 86px;
+  height: 84px;
 }
 
 .carousel-track {
   display: flex;
   gap: 8px;
   width: 100%;
-  height: 86px;
+  height: 84px;
   overflow-x: auto;
   scroll-behavior: smooth;
   scrollbar-width: none;
@@ -453,11 +453,11 @@ body {
 
 .story-card {
   flex: 0 0 calc((100% - 16px) / 3);
-  height: 86px;
+  height: 84px;
   position: relative;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: var(--bg-navy-mid);
   cursor: pointer;
   text-align: left;
@@ -471,7 +471,8 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: brightness(0.68);
+  filter: brightness(0.72);
+  cursor: pointer;
 }
 
 .story-card-caption {
@@ -480,7 +481,7 @@ body {
   padding: 6px;
   display: flex;
   align-items: flex-end;
-  background: linear-gradient(180deg, transparent 20%, rgba(6, 11, 20, 0.92) 100%);
+  background: linear-gradient(180deg, transparent 20%, rgba(6, 11, 20, 0.94) 100%);
   font-size: 0.62rem;
   line-height: 1.18;
   font-weight: 600;
@@ -492,8 +493,8 @@ body {
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: rgba(12, 19, 32, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -506,7 +507,7 @@ body {
 }
 
 /* ==========================================================================
-   ROW 5: CONTROLS ROW (Pinned to Bottom Viewport Edge)
+   ROW 5: CONTROLS ROW
    ========================================================================== */
 .row-controls {
   margin-top: auto;
