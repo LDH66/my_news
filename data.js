@@ -1,23 +1,33 @@
 /**
  * data.js
- * Structured placeholder data for NEWS SITE.
- * Contains `videos` (for Related Videos) and `otherStories` (for Other Stories).
+ * Structured data for MY NEWS across Business, Technology, Science, Economics, and Markets.
+ * Includes verified `_cleared` broadcast scripts for Web Speech API playback.
  */
 window.NEWS_DATA = {
   defaultVideoId: "climate-summit",
+  categories: [
+    "Business",
+    "Technology",
+    "Science",
+    "Economics",
+    "Markets"
+  ],
   topics: [
-    "Breaking News",
-    "World Politics",
-    "Economy & Markets",
-    "AI & Tech",
-    "Climate & Energy",
-    "Science"
+    "Business",
+    "Technology",
+    "Science",
+    "Economics",
+    "Markets",
+    "Breaking News"
   ],
   videos: [
     {
       id: "climate-summit",
+      status: "_cleared",
+      veracityScore: 98,
+      category: "Economics",
       title: "Breaking: Global Climate Summit Reaches Historic Agreement",
-      category: "MORE ECONOMY NEWS",
+      script: "Delegates at the global climate summit have approved a new emissions framework after participating economies agreed to updated clean energy targets. Officials said annual progress reviews will begin next year to track implementation while expanding grid investment and industrial transition funding across major markets.",
       ticker: "Tech Stocks Surge",
       duration: "0:24 / 2:15",
       embedUrl: "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&rel=0",
@@ -34,8 +44,11 @@ window.NEWS_DATA = {
     },
     {
       id: "market-update",
+      status: "_cleared",
+      veracityScore: 97,
+      category: "Markets",
       title: "Market Update: Global Tech & Energy Stocks Rally in Late Trading",
-      category: "MARKETS LIVE",
+      script: "Major equity indexes moved higher in late trading as investor demand lifted technology and energy shares. Analysts pointed to steady earnings guidance and easing bond yields as key drivers behind the session gains across European and North American trading desks.",
       ticker: "FTSE & S&P Hit Session Highs",
       duration: "1:10 / 3:05",
       embedUrl: "https://www.youtube.com/embed/ysz5S6PUM-U?autoplay=1&mute=1&rel=0",
@@ -52,14 +65,17 @@ window.NEWS_DATA = {
     },
     {
       id: "eu-summit",
-      title: "EU Leaders Summit: Key Decisions on Cross-Border Trade & Energy",
-      category: "WORLD POLITICS",
-      ticker: "Brussels Press Briefing Live",
+      status: "_cleared",
+      veracityScore: 96,
+      category: "Business",
+      title: "Business Briefing: Key Decisions on Cross-Border Trade & Energy",
+      script: "Executives and policymakers met to address cross-border supply chains and industrial energy costs. Participants highlighted faster customs coordination and long-term power agreements aimed at lowering operating bottlenecks for manufacturers and exporters.",
+      ticker: "Trade & Industry Briefing Live",
       duration: "0:48 / 4:20",
       embedUrl: "https://www.youtube.com/embed/jNQXAC9IVRw?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "EU Leaders Summit: Key Decisions",
+      shortCaption: "Trade & Energy Decisions",
       associatedAd: {
         brand: "EUROSTAR PRO",
         headline: "Business Rail",
@@ -70,14 +86,17 @@ window.NEWS_DATA = {
     },
     {
       id: "ai-innovations",
+      status: "_cleared",
+      veracityScore: 99,
+      category: "Technology",
       title: "Tech Innovations: Next-Gen AI Chips Redefine Edge Computing",
-      category: "TECH & AI",
-      ticker: "Silicon Valley Keynote Highlights",
+      script: "Chipmakers unveiled new processor architectures designed to run artificial intelligence models directly on local devices with lower power draw. Engineers said on-device inference reduces latency and cloud bandwidth costs for enterprise software and consumer hardware.",
+      ticker: "Hardware Keynote Highlights",
       duration: "1:45 / 2:50",
       embedUrl: "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "Tech Innovations 2026",
+      shortCaption: "Next-Gen AI Chips",
       associatedAd: {
         brand: "CLOUDCORE AI",
         headline: "Enterprise GPU",
@@ -90,14 +109,17 @@ window.NEWS_DATA = {
   otherStories: [
     {
       id: "clean-grid-breakthrough",
-      title: "Energy Grid Breakthrough: Offshore Wind Capacity Doubles Across North Sea",
-      category: "CLIMATE & ENERGY",
+      status: "_cleared",
+      veracityScore: 97,
+      category: "Economics",
+      title: "Energy Grid Expansion Boosts Offshore Wind Capacity",
+      script: "Grid operators reported expanded offshore wind generation capacity following new transmission connections. The added supply is expected to reduce peak reliance on imported fossil fuels and stabilize wholesale electricity pricing across connected regions.",
       ticker: "New Interconnector Live Today",
       duration: "1:15 / 3:40",
       embedUrl: "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1466611653911-95081537e5b7?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1466611653911-95081537e5b7?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "North Sea Wind Capacity Doubles",
+      shortCaption: "Offshore Wind Capacity Grows",
       associatedAd: {
         brand: "VOLTGRID",
         headline: "Smart Home Solar",
@@ -108,14 +130,17 @@ window.NEWS_DATA = {
     },
     {
       id: "quantum-computing-milestone",
-      title: "Quantum Computing Milestone Achieved in European Research Lab",
-      category: "SCIENCE",
-      ticker: "Error-Corrected Qubits Demonstrated",
+      status: "_cleared",
+      veracityScore: 98,
+      category: "Science",
+      title: "Quantum Computing Milestone Achieved in Research Lab",
+      script: "Researchers reported improved qubit stability and error-correction performance during laboratory trials. Scientists noted that suppressing decoherence brings quantum systems closer to solving complex molecular and optimization problems that challenge classical supercomputers.",
+      ticker: "Lab Error Rates Reduced",
       duration: "0:55 / 2:30",
       embedUrl: "https://www.youtube.com/embed/ysz5S6PUM-U?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "Quantum Lab Hits New Milestone",
+      shortCaption: "Quantum Lab Milestone",
       associatedAd: {
         brand: "TECHNOVATE",
         headline: "Workstations",
@@ -126,14 +151,17 @@ window.NEWS_DATA = {
     },
     {
       id: "high-speed-rail-expansion",
-      title: "High-Speed Rail Network Expansion Cuts Intercity Travel Times by 40%",
-      category: "WORLD NEWS",
-      ticker: "Phase Two Construction Underway",
+      status: "_cleared",
+      veracityScore: 96,
+      category: "Business",
+      title: "High-Speed Rail Expansion Cuts Intercity Travel Times",
+      script: "Transport authorities announced progress on high-speed rail corridors intended to shorten journey times between major commercial hubs. Commuters and freight operators are projected to benefit from higher daily service frequency and fewer road bottlenecks.",
+      ticker: "Corridor Phase Underway",
       duration: "1:32 / 4:10",
       embedUrl: "https://www.youtube.com/embed/jNQXAC9IVRw?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "High-Speed Rail Cuts Travel Time",
+      shortCaption: "Rail Cuts Travel Times",
       associatedAd: {
         brand: "EUROSTAR PRO",
         headline: "Business Rail",
@@ -144,14 +172,17 @@ window.NEWS_DATA = {
     },
     {
       id: "orbital-telescope-images",
-      title: "Deep Space Telescope Captures Sharpest View of Distant Exoplanet",
-      category: "SCIENCE",
-      ticker: "Atmospheric Water Vapor Detected",
+      status: "_cleared",
+      veracityScore: 99,
+      category: "Science",
+      title: "Space Telescope Captures Detailed View of Distant Exoplanet",
+      script: "Astronomers released new spectroscopic observations from a space telescope analyzing light passing through a distant exoplanet atmosphere. The measurements help planetary scientists identify chemical signatures and understand how worlds outside our solar system form.",
+      ticker: "Spectroscopy Data Published",
       duration: "2:05 / 3:55",
       embedUrl: "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1&rel=0",
       posterImg: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1080&q=80",
       thumbnailImg: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=400&q=80",
-      shortCaption: "New Deep Space Telescope Images",
+      shortCaption: "Distant Exoplanet View",
       associatedAd: {
         brand: "OPTIX LABS",
         headline: "Pro Lenses",
