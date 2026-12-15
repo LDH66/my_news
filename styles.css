@@ -1,8 +1,7 @@
 /* ==========================================================================
-   CSS VARIABLES & RESET (Matches Reference Navy/Slate/Gold/Crimson Palette)
+   RESET & THEME VARIABLES
    ========================================================================== */
 :root {
-  --bg-desktop: #475b6b;
   --bg-navy-dark: #0c1320;
   --bg-navy-mid: #131e31;
   --bg-navy-light: #1b2840;
@@ -10,9 +9,7 @@
   --accent-crimson: #d92626;
   --text-white: #ffffff;
   --text-muted: #9aa7bd;
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --phone-max-width: 414px;
-  --phone-max-height: 896px;
+  --border-subtle: rgba(255, 255, 255, 0.12);
 }
 
 *,
@@ -24,80 +21,91 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
-body {
+/* Allow native document scrolling on mobile so browser chrome collapses */
+html {
   width: 100%;
-  height: 100%;
+  min-height: 100%;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--bg-navy-dark);
   color: var(--text-white);
-  overflow: hidden;
-  overscroll-behavior: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body {
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--bg-navy-dark);
+  color: var(--text-white);
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* ==========================================================================
-   DESKTOP VS MOBILE SHELL (Vertical Phone Design on Desktop, Full on Mobile)
+   DESKTOP STAGE & VERTICAL PHONE FRAME
    ========================================================================== */
 .desktop-stage {
   width: 100%;
-  height: 100dvh;
+  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 30%, #5a7082 0%, #384958 100%);
+  padding: 16px;
+  background: radial-gradient(circle at 50% 30%, #5a7082 0%, #364756 100%);
 }
 
 .phone-shell {
   position: relative;
   width: 100%;
-  height: 100dvh;
-  max-width: var(--phone-max-width);
-  max-height: var(--phone-max-height);
+  max-width: 414px;
+  min-height: 820px;
   background-color: var(--bg-navy-dark);
+  border-radius: 38px;
+  border: 8px solid #16181d;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+
+  /* 5 UNCOMPRESSED VERTICAL ROWS */
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-/* Desktop frame bezel styling when screen is wider than a phone */
-@media (min-width: 480px) {
-  .phone-shell {
-    height: 94dvh;
-    border-radius: 38px;
-    border: 8px solid #16181d;
-    padding-top: env(safe-area-inset-top, 6px);
-  }
-}
-
-/* Mobile full-bleed viewport */
-@media (max-width: 479px) {
+/* Mobile Devices: Document-level vertical scroll so top/bottom browser bars hide */
+@media (max-width: 500px) {
   .desktop-stage {
+    display: block;
+    padding: 0;
+    min-height: auto;
     background: var(--bg-navy-dark);
   }
+
   .phone-shell {
     max-width: 100%;
-    max-height: 100dvh;
+    min-height: calc(100vh + 60px); /* Ensures enough vertical height to trigger toolbar retraction */
     border-radius: 0;
     border: none;
     box-shadow: none;
+    overflow: visible;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 /* ==========================================================================
-   ROW 1: MENU ROW
+   ROW 1: MENU ROW (Sticky at Top)
    ========================================================================== */
 .row-menu {
-  flex: 0 0 auto;
-  height: 52px;
+  position: sticky;
+  top: 0;
+  flex: 0 0 54px;
+  height: 54px;
   padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: linear-gradient(180deg, #101829 0%, #141f33 100%);
   border-bottom: 1.5px solid var(--accent-gold);
-  z-index: 10;
+  z-index: 30;
 }
 
 .icon-btn {
@@ -111,11 +119,9 @@ body {
   justify-content: center;
   cursor: pointer;
   border-radius: 8px;
-  transition: background 0.15s ease;
 }
 
-.icon-btn:hover,
-.icon-btn:active {
+.icon-btn:hover {
   background: rgba(255, 255, 255, 0.08);
 }
 
@@ -124,11 +130,10 @@ body {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  user-select: none;
 }
 
 .site-title {
-  font-size: 1.18rem;
+  font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--text-white);
@@ -137,32 +142,31 @@ body {
 .live-badge {
   background-color: var(--accent-crimson);
   color: #ffffff;
-  font-size: 0.65rem;
+  font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 2px 6px;
   border-radius: 4px;
-  box-shadow: 0 0 10px rgba(217, 38, 38, 0.6);
 }
 
 /* ==========================================================================
-   ROW 2: VIDEO ROW (1080x1080 Square Scaled Full Width)
+   ROW 2: VIDEO ROW (Full 1:1 1080x1080 Square — Never Compressed)
    ========================================================================== */
 .row-video {
   flex: 0 0 auto;
   width: 100%;
-  padding: 8px 10px 4px;
+  padding: 10px 10px 6px;
   background-color: var(--bg-navy-dark);
 }
 
 .video-square-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1; /* Enforces 1080x1080 square proportions at any width */
+  aspect-ratio: 1 / 1;
   background-color: #05080f;
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .embed-wrapper,
@@ -173,7 +177,6 @@ body {
   display: block;
 }
 
-/* Broadcast Poster Overlay (Matches Visual Mockup) */
 .broadcast-poster-overlay {
   position: absolute;
   inset: 0;
@@ -205,8 +208,7 @@ body {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  background: rgba(10, 18, 32, 0.82);
-  backdrop-filter: blur(4px);
+  background: rgba(10, 18, 32, 0.85);
   padding: 4px 8px;
   border-radius: 4px;
   border-left: 3px solid var(--accent-crimson);
@@ -219,12 +221,11 @@ body {
   font-size: 0.62rem;
   font-weight: 800;
   padding: 1px 5px;
-  letter-spacing: 0.04em;
 }
 
 .bug-sub {
   color: #e2e8f0;
-  font-size: 0.55rem;
+  font-size: 0.54rem;
   font-weight: 700;
   margin-top: 2px;
 }
@@ -234,7 +235,7 @@ body {
   z-index: 2;
   margin-top: auto;
   display: flex;
-  background: linear-gradient(180deg, rgba(11, 20, 38, 0.88) 0%, rgba(8, 15, 29, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(11, 20, 38, 0.9) 0%, rgba(8, 15, 29, 0.97) 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -249,7 +250,7 @@ body {
 }
 
 .lower-third-text h1 {
-  font-size: 0.96rem;
+  font-size: 0.95rem;
   line-height: 1.22;
   font-weight: 700;
   color: #ffffff;
@@ -267,19 +268,13 @@ body {
 .ticker-cat {
   color: #93c5fd;
   font-weight: 700;
-  letter-spacing: 0.03em;
 }
 
-.ticker-sep {
-  color: #64748b;
-}
-
-/* Bottom Video Controls Bar */
 .custom-player-bar {
   position: relative;
   z-index: 2;
   height: 32px;
-  background: rgba(12, 18, 28, 0.95);
+  background: rgba(12, 18, 28, 0.96);
   padding: 0 10px;
   display: flex;
   align-items: center;
@@ -295,7 +290,6 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  padding: 2px;
 }
 
 .progress-track {
@@ -309,7 +303,6 @@ body {
 .progress-fill {
   height: 100%;
   background: #ffffff;
-  border-radius: 2px;
 }
 
 .progress-thumb {
@@ -325,34 +318,32 @@ body {
 .time-code {
   font-size: 0.65rem;
   color: #cbd5e1;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   ROW 3: AD ROW (Associated Graphic Advert)
+   ROW 3: AD ROW (Full Uncompressed 88px Height)
    ========================================================================== */
 .row-ad {
-  flex: 0 0 auto;
+  flex: 0 0 96px;
+  height: 96px;
   padding: 6px 10px;
+  display: flex;
+  align-items: center;
 }
 
 .ad-banner-card {
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: linear-gradient(135deg, #e8edf3 0%, #cfd8e3 100%);
   border-radius: 10px;
   padding: 8px 14px;
-  height: 82px;
   text-decoration: none;
   color: #0f172a;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  transition: transform 0.15s ease;
-}
-
-.ad-banner-card:active {
-  transform: scale(0.99);
 }
 
 .ad-copy {
@@ -360,26 +351,24 @@ body {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 2px;
 }
 
 .ad-brand {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
   color: #111c30;
-  line-height: 1;
+  line-height: 1.05;
 }
 
 .ad-headline {
   font-size: 0.92rem;
   font-weight: 500;
   color: #1e293b;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .ad-cta {
-  margin-top: 4px;
+  margin-top: 5px;
   background-color: #162238;
   color: #ffffff;
   font-size: 0.68rem;
@@ -404,26 +393,24 @@ body {
 }
 
 /* ==========================================================================
-   ROW 4: RELATED CONTENT CAROUSEL (Minimum 3 Visible + Scroll Arrow)
+   ROW 4: RELATED CONTENT CAROUSEL (Full Uncompressed Height)
    ========================================================================== */
 .row-related {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 4px 10px 6px;
+  flex: 0 0 auto;
+  padding: 6px 10px 14px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
 }
 
 .related-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .related-title {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: #f8fafc;
@@ -433,8 +420,7 @@ body {
   background: none;
   border: none;
   color: #cbd5e1;
-  font-size: 0.7rem;
-  font-weight: 500;
+  font-size: 0.72rem;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -445,34 +431,33 @@ body {
   position: relative;
   display: flex;
   align-items: center;
+  height: 92px;
 }
 
 .carousel-track {
   display: flex;
-  gap: 7px;
+  gap: 8px;
+  width: 100%;
+  height: 92px;
   overflow-x: auto;
   scroll-behavior: smooth;
   scrollbar-width: none;
-  -ms-overflow-style: none;
-  width: 100%;
 }
 
 .carousel-track::-webkit-scrollbar {
   display: none;
 }
 
-/* Ensures at least 3 cards fit cleanly across the screen width */
 .story-card {
-  flex: 0 0 calc((100% - 14px) / 3);
-  height: 76px;
+  flex: 0 0 calc((100% - 16px) / 3);
+  height: 92px;
   position: relative;
-  border-radius: 7px;
+  border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   background: var(--bg-navy-mid);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.2s ease, transform 0.15s ease;
 }
 
 .story-card.active {
@@ -493,7 +478,7 @@ body {
   display: flex;
   align-items: flex-end;
   background: linear-gradient(180deg, transparent 20%, rgba(6, 11, 20, 0.92) 100%);
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   line-height: 1.18;
   font-weight: 600;
   color: #ffffff;
@@ -501,36 +486,46 @@ body {
 
 .carousel-arrow-btn {
   position: absolute;
-  right: 2px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: rgba(12, 19, 32, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(12, 19, 32, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   z-index: 3;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 /* ==========================================================================
-   ROW 5: CONTROLS ROW (Home, Personalise, Share, Search, Profile)
+   ROW 5: CONTROLS ROW (Pinned to Bottom Viewport Edge)
    ========================================================================== */
 .row-controls {
-  flex: 0 0 auto;
-  height: 58px;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  margin-top: auto;
+  flex: 0 0 60px;
+  height: 60px;
   background: linear-gradient(180deg, #131e31 0%, #0d1524 100%);
   border-top: 1px solid var(--border-subtle);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
-  z-index: 10;
+  z-index: 30;
+}
+
+@media (max-width: 500px) {
+  .row-controls {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }
 
 .nav-item {
@@ -545,11 +540,10 @@ body {
   height: 100%;
   cursor: pointer;
   font-family: inherit;
-  transition: color 0.15s ease;
 }
 
 .nav-item span {
-  font-size: 0.63rem;
+  font-size: 0.64rem;
   font-weight: 500;
 }
 
@@ -559,18 +553,23 @@ body {
 }
 
 /* ==========================================================================
-   SLIDE-UP DRAWER FOR SECONDARY PAGES (Personalise, Share, Search, Profile)
+   SLIDE-UP DRAWER & LANDSCAPE LOCK
    ========================================================================== */
 .subview-drawer {
-  position: absolute;
-  inset: 52px 0 58px 0;
+  position: fixed;
+  inset: 54px 0 60px 0;
   background: rgba(12, 19, 32, 0.98);
-  backdrop-filter: blur(10px);
-  z-index: 20;
+  z-index: 25;
   display: flex;
   flex-direction: column;
-  transform: translateY(105%);
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateY(110%);
+  transition: transform 0.25s ease;
+}
+
+@media (min-width: 501px) {
+  .subview-drawer {
+    position: absolute;
+  }
 }
 
 .subview-drawer.open {
@@ -586,10 +585,8 @@ body {
 }
 
 .drawer-header h2 {
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: 0.98rem;
   color: var(--accent-gold);
-  letter-spacing: 0.03em;
 }
 
 .drawer-body {
@@ -598,10 +595,9 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
-/* Drawer UI Controls */
 .chip-grid {
   display: flex;
   flex-wrap: wrap;
@@ -622,17 +618,16 @@ body {
   background: var(--accent-gold);
   color: #0c1320;
   font-weight: 700;
-  border-color: var(--accent-gold);
 }
 
 .ui-input {
   width: 100%;
-  padding: 11px 14px;
+  padding: 11px 13px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--bg-navy-mid);
   color: #fff;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .ui-btn-primary {
@@ -643,18 +638,17 @@ body {
   background: var(--accent-crimson);
   color: #fff;
   font-weight: 700;
-  font-size: 0.88rem;
   cursor: pointer;
 }
 
 .share-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .share-btn {
-  padding: 12px;
+  padding: 11px;
   border-radius: 8px;
   background: var(--bg-navy-light);
   border: 1px solid var(--border-subtle);
@@ -665,9 +659,6 @@ body {
   text-align: center;
 }
 
-/* ==========================================================================
-   PORTRAIT ORIENTATION LOCK (Mobile Landscape Blocker)
-   ========================================================================== */
 .orientation-lock-notice {
   display: none;
 }
@@ -685,7 +676,5 @@ body {
     gap: 12px;
     text-align: center;
     padding: 24px;
-    font-size: 1rem;
-    font-weight: 600;
   }
 }
