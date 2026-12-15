@@ -6,20 +6,20 @@
   <meta name="theme-color" content="#0f1726" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NEWS SITE LIVE</title>
-  <link rel="manifest" href="./manifest.json" />
+  <title>MY NEWS LIVE</title>
+  <link rel="manifest" href="./manifest.json?v=4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <div class="desktop-stage">
-    <main class="phone-shell" id="app-shell" aria-label="News Site Mobile Application">
-      
+    <main class="phone-shell" id="app-shell" aria-label="My News Mobile Application">
+
       <!-- ROW 1: MENU ROW -->
       <header class="row-menu">
-        <button class="icon-btn" id="btn-hamburger" aria-label="Open Navigation Menu">
+        <button type="button" class="icon-btn" id="btn-hamburger" aria-label="Open Navigation Menu">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -28,11 +28,11 @@
         </button>
 
         <div class="brand-lockup" id="brand-home-trigger" role="button" tabindex="0">
-          <span class="site-title">NEWS SITE</span>
+          <span class="site-title">MY NEWS</span>
           <span class="live-badge">LIVE</span>
         </div>
 
-        <button class="icon-btn" id="btn-top-search" aria-label="Quick Search">
+        <button type="button" class="icon-btn" id="btn-top-search" aria-label="Quick Search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -40,8 +40,8 @@
         </button>
       </header>
 
-      <!-- ROW 2: VIDEO ROW (1080x1080 Square Scaled Full Width) -->
-      <section class="row-video" aria-label="Featured Broadcast Video">
+      <!-- ROW 2: VIDEO / STORY STAGE (1:1 Square) -->
+      <section class="row-video" aria-label="Featured Broadcast Story">
         <div class="video-square-frame">
           <div class="embed-wrapper" id="video-embed-container">
             <iframe
@@ -55,43 +55,43 @@
           </div>
 
           <div class="broadcast-poster-overlay" id="broadcast-overlay">
-            <img id="video-poster-img" src="" alt="Broadcast Anchor" />
+            <img id="video-poster-img" src="" alt="Story Image — Click to play voiceover" />
             <div class="broadcast-bug">
-              <span class="bug-red">BREAKING NEWS</span>
-              <span class="bug-sub">/ EVENING BROADCAST</span>
+              <span class="bug-red" id="audio-status-badge">TAP IMAGE FOR VOICE</span>
+              <span class="bug-sub" id="story-source-label">MY NEWS VERIFIED</span>
             </div>
 
             <div class="lower-third">
               <div class="lower-third-accent"></div>
               <div class="lower-third-text">
-                <h1 id="video-headline">Breaking: Global Climate Summit Reaches Historic Agreement</h1>
+                <h1 id="video-headline">Loading My News Stories...</h1>
                 <p class="ticker-line">
-                  <span class="ticker-cat" id="video-category">MORE ECONOMY NEWS</span>
+                  <span class="ticker-cat" id="video-category">TECHNOLOGY</span>
                   <span class="ticker-sep">|</span>
-                  <span id="video-ticker">Tech Stocks Surge</span>
+                  <span id="video-ticker">Click image to listen</span>
                 </p>
               </div>
             </div>
 
             <div class="custom-player-bar">
-              <button class="player-ctrl-btn" id="btn-play-toggle" aria-label="Play or Pause Video">
+              <button type="button" class="player-ctrl-btn" id="btn-play-toggle" aria-label="Play or Pause Audio/Video">
                 <svg id="icon-play-state" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
               </button>
               <div class="progress-track">
-                <div class="progress-fill" style="width: 24%;"></div>
-                <div class="progress-thumb" style="left: 24%;"></div>
+                <div class="progress-fill" id="audio-progress-fill" style="width: 0%;"></div>
+                <div class="progress-thumb" id="audio-progress-thumb" style="left: 0%;"></div>
               </div>
-              <span class="time-code" id="video-duration">0:24 / 2:15</span>
-              <button class="player-ctrl-btn" id="btn-mute-toggle" aria-label="Toggle Audio">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <span class="time-code" id="video-duration">0:00 / 1:00</span>
+              <button type="button" class="player-ctrl-btn" id="btn-mute-toggle" aria-label="Toggle Mute">
+                <svg id="icon-volume-state" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                   <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
                   <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
                 </svg>
               </button>
-              <button class="player-ctrl-btn" id="btn-expand-video" aria-label="Fullscreen Video">
+              <button type="button" class="player-ctrl-btn" id="btn-expand-video" aria-label="Fullscreen Stage">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="15 3 21 3 21 9"></polyline>
                   <polyline points="9 21 3 21 3 15"></polyline>
@@ -118,21 +118,20 @@
         </a>
       </section>
 
-      <!-- ROW 4A: RELATED VIDEOS CAROUSEL -->
-      <section class="row-related" aria-label="Related Videos Carousel">
+      <!-- ROW 4A: RELATED VIDEOS (MAX 8) -->
+      <section class="row-related" id="row-related-videos" aria-label="Related Videos Carousel">
         <div class="related-header">
           <span class="related-title">RELATED VIDEOS</span>
-          <button class="view-all-btn" id="btn-related-next" aria-label="Next Related Videos">
-            View All
+          <button type="button" class="view-all-btn" data-scroll-target="related-carousel" aria-label="Scroll Related Videos">
+            More
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </button>
         </div>
-
         <div class="carousel-wrapper">
           <div class="carousel-track" id="related-carousel"></div>
-          <button class="carousel-arrow-btn" id="btn-scroll-related" aria-label="Scroll more related videos">
+          <button type="button" class="carousel-arrow-btn" data-scroll-target="related-carousel" aria-label="Scroll right on Related Videos">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
@@ -140,38 +139,19 @@
         </div>
       </section>
 
-      <!-- ROW 4B: OTHER STORIES CAROUSEL -->
-      <section class="row-related row-other-stories" aria-label="Other Stories Carousel">
-        <div class="related-header">
-          <span class="related-title">OTHER STORIES</span>
-          <button class="view-all-btn" id="btn-other-next" aria-label="Next Other Stories">
-            View All
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </button>
-        </div>
+      <!-- GENRE ROWS CONTAINER (Technology, Business, Science, Economics, Markets) -->
+      <div id="genre-rows-container"></div>
 
-        <div class="carousel-wrapper">
-          <div class="carousel-track" id="other-stories-carousel"></div>
-          <button class="carousel-arrow-btn" id="btn-scroll-other" aria-label="Scroll more other stories">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </button>
-        </div>
-      </section>
-
-      <!-- ROW 5: CONTROLS ROW (Home, Personalise, Share, Search, Profile) -->
+      <!-- ROW 5: CONTROLS ROW -->
       <nav class="row-controls" aria-label="Primary Navigation">
-        <button class="nav-item active" data-view="home">
+        <button type="button" class="nav-item active" data-view="home">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 3L4 9v12h5v-7h6v7h5V9z"></path>
           </svg>
           <span>Home</span>
         </button>
 
-        <button class="nav-item" data-view="personalise">
+        <button type="button" class="nav-item" data-view="personalise">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <line x1="4" y1="21" x2="4" y2="14"></line>
             <line x1="4" y1="10" x2="4" y2="3"></line>
@@ -186,7 +166,7 @@
           <span>Personalise</span>
         </button>
 
-        <button class="nav-item" data-view="share">
+        <button type="button" class="nav-item" data-view="share">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
@@ -197,7 +177,7 @@
           <span>Share</span>
         </button>
 
-        <button class="nav-item" data-view="search">
+        <button type="button" class="nav-item" data-view="search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -205,7 +185,7 @@
           <span>Search</span>
         </button>
 
-        <button class="nav-item" data-view="profile">
+        <button type="button" class="nav-item" data-view="profile">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="9"></circle>
             <circle cx="12" cy="10" r="3"></circle>
@@ -219,7 +199,7 @@
       <div class="subview-drawer" id="subview-drawer" aria-hidden="true">
         <div class="drawer-header">
           <h2 id="drawer-title">Menu</h2>
-          <button class="icon-btn" id="btn-close-drawer" aria-label="Close Panel">
+          <button type="button" class="icon-btn" id="btn-close-drawer" aria-label="Close Panel">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -241,7 +221,16 @@
     </main>
   </div>
 
-  <script src="./data.js"></script>
-  <script src="./app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (registrations) {
+        for (const registration of registrations) {
+          registration.unregister();
+        }
+      });
+    }
+  </script>
+  <script src="./data.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>
