@@ -1,130 +1,213 @@
 /**
- * run.js
- * Executable runner for MY NEWS story ingestion and >95% veracity verification.
- * Usage:
- *   CURRENTS_API_KEY=... NEWSDATA_API_KEY=... LLM1_API_KEY=... LLM2_API_KEY=... node run.js
+ * pipeline/run.js
+ * Runs the My News pipeline across:
+ * - 4 News APIs: NewsData.io, NewsAPI, The Guardian, Currents
+ * - 5 Categories: Business, Technology, Science, Economics, Markets (up to 20 raw per category)
+ * - LLM1 (Writer): OpenAI (OPENAI_KEY)
+ * - LLM2 (Editor): Google Gemini (GEMINI_API_KEY) — requires >95% accuracy for `_cleared`
+ * - Voiceover: ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID) saved to ./audio/<id>.mp3
  */
 
+const fs = require("fs/promises");
 const path = require("path");
 const { runMyNewsPipeline } = require("./storyPipeline");
 
-// Map My News categories to provider category/query parameters
-const CATEGORY_MAP = {
+const REPO_ROOT = path.resolve(__dirname, "..");
+const OUTPUT_JSON_PATH = path.join(REPO_ROOT, "data", "cleared_stories.json");
+const AUDIO_DIR_PATH = path.join(REPO_ROOT, "audio");
+
+const CATEGORY_CONFIG = {
   Business: {
-    currentsCategory: "business",
-    newsDataCategory: "business",
+    newsDataCat: "business",
+    newsApiCat: "business",
+    guardianSection: "business",
+    currentsCat: "business",
     query: "business"
   },
   Technology: {
-    currentsCategory: "technology",
-    newsDataCategory: "technology",
+    newsDataCat: "technology",
+    newsApiCat: "technology",
+    guardianSection: "technology",
+    currentsCat: "technology",
     query: "technology"
   },
   Science: {
-    currentsCategory: "science",
-    newsDataCategory: "science",
+    newsDataCat: "science",
+    newsApiCat: "science",
+    guardianSection: "science",
+    currentsCat: "science",
     query: "science"
   },
   Economics: {
-    currentsCategory: "economy",
-    newsDataCategory: "business",
-    query: "economics inflation GDP"
+    newsDataCat: "business",
+    newsApiCat: "business",
+    guardianSection: "business",
+    currentsCat: "economy",
+    query: "economics inflation GDP central bank"
   },
   Markets: {
-    currentsCategory: "finance",
-    newsDataCategory: "business",
-    query: "stock markets equities"
+    newsDataCat: "business",
+    newsApiCat: "business",
+    guardianSection: "business",
+    currentsCat: "finance",
+    query: "stock markets equities indices trading"
   }
 };
 
-/**
- * Provider 1: Currents API (/v1/latest-news)
- * Returns normalized raw articles for a category.
- */
-async function fetchCurrentsNews(category, limit = 20) {
-  const apiKey = process.env.CURRENTS_API_KEY;
-  if (!apiKey) return [];
-
-  const cfg = CATEGORY_MAP[category] || { currentsCategory: "general" };
-  const url = new URL("https://api.currentsapi.services/v1/latest-news");
-  url.searchParams.set("apiKey", apiKey);
-  url.searchParams.set("language", "en");
-  url.searchParams.set("category", cfg.currentsCategory);
-
-  const res = await fetch(url.toString());
-  if (!res.ok) {
-    throw new Error(`Currents HTTP ${res.status}`);
-  }
-
-  const json = await res.json();
-  const articles = Array.isArray(json.news) ? json.news : [];
-
-  return articles.slice(0, limit).map((a, i) => ({
-    id: a.id || `currents-${category.toLowerCase()}-${i + 1}`,
-    title: a.title || "",
-    description: a.description || "",
-    content: a.description || "",
-    url: a.url || "",
-    image: a.image && a.image !== "None" ? a.image : "",
-    publishedAt: a.published || null
-  }));
+function sanitizeId(raw) {
+  return String(raw || "story")
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "story";
 }
 
 /**
- * Provider 2: NewsData.io (/api/1/latest)
- * Returns normalized raw articles for a category.
+ * 1. NewsData.io Fetcher
  */
 async function fetchNewsDataIo(category, limit = 20) {
   const apiKey = process.env.NEWSDATA_API_KEY;
   if (!apiKey) return [];
 
-  const cfg = CATEGORY_MAP[category] || { newsDataCategory: "top", query: category };
+  const cfg = CATEGORY_CONFIG[category] || { newsDataCat: "top", query: category };
   const url = new URL("https://newsdata.io/api/1/latest");
   url.searchParams.set("apikey", apiKey);
   url.searchParams.set("language", "en");
-  url.searchParams.set("category", cfg.newsDataCategory);
-  if (cfg.query) {
-    url.searchParams.set("q", cfg.query);
-  }
+  url.searchParams.set("category", cfg.newsDataCat);
+  if (cfg.query) url.searchParams.set("q", cfg.query);
 
   const res = await fetch(url.toString());
-  if (!res.ok) {
-    throw new Error(`NewsData.io HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`NewsData.io HTTP ${res.status}`);
 
   const json = await res.json();
-  const articles = Array.isArray(json.results) ? json.results : [];
+  const list = Array.isArray(json.results) ? json.results : [];
 
-  return articles.slice(0, limit).map((a, i) => ({
-    id: a.article_id || `newsdata-${category.toLowerCase()}-${i + 1}`,
-    title: a.title || "",
-    description: a.description || "",
-    content: a.content || a.description || "",
-    url: a.link || "",
-    image: a.image_url || "",
-    publishedAt: a.pubDate || null
+  return list.slice(0, limit).map((item, idx) => ({
+    id: sanitizeId(item.article_id || `newsdata-${category}-${idx + 1}`),
+    title: item.title || "",
+    description: item.description || "",
+    content: item.content || item.description || "",
+    url: item.link || "",
+    image: item.image_url || "",
+    publishedAt: item.pubDate || null
   }));
 }
 
 /**
- * LLM1 ("Writer"): Drafts ~60-word broadcast script from source text.
- * Replace the endpoint/model below with your chosen LLM1 provider.
+ * 2. NewsAPI Fetcher (/v2/top-headlines)
  */
-async function callLLM1({ systemPrompt, userPrompt }) {
-  const apiKey = process.env.LLM1_API_KEY;
-  if (!apiKey) {
-    throw new Error("Missing LLM1_API_KEY environment variable.");
+async function fetchNewsApi(category, limit = 20) {
+  const apiKey = process.env.NEWSAPI_KEY;
+  if (!apiKey) return [];
+
+  const cfg = CATEGORY_CONFIG[category] || { newsApiCat: "business", query: "" };
+  const url = new URL("https://newsapi.org/v2/top-headlines");
+  url.searchParams.set("apiKey", apiKey);
+  url.searchParams.set("language", "en");
+  url.searchParams.set("pageSize", String(Math.min(limit, 20)));
+  if (cfg.newsApiCat) url.searchParams.set("category", cfg.newsApiCat);
+  if (category === "Economics" || category === "Markets") {
+    url.searchParams.set("q", cfg.query);
   }
 
-  // Example OpenAI-compatible Chat Completions call — swap URL/headers/body for your LLM1 provider
-  const res = await fetch(process.env.LLM1_ENDPOINT || "https://api.openai.com/v1/chat/completions", {
+  const res = await fetch(url.toString());
+  if (!res.ok) throw new Error(`NewsAPI HTTP ${res.status}`);
+
+  const json = await res.json();
+  const list = Array.isArray(json.articles) ? json.articles : [];
+
+  return list.slice(0, limit).map((item, idx) => ({
+    id: sanitizeId(`newsapi-${category}-${idx + 1}`),
+    title: item.title || "",
+    description: item.description || "",
+    content: item.content || item.description || "",
+    url: item.url || "",
+    image: item.urlToImage || "",
+    publishedAt: item.publishedAt || null
+  }));
+}
+
+/**
+ * 3. The Guardian Open Platform Fetcher
+ */
+async function fetchGuardianApi(category, limit = 20) {
+  const apiKey = process.env.GUARDIAN_API_KEY;
+  if (!apiKey) return [];
+
+  const cfg = CATEGORY_CONFIG[category] || { guardianSection: "business", query: category };
+  const url = new URL("https://content.guardianapis.com/search");
+  url.searchParams.set("api-key", apiKey);
+  url.searchParams.set("section", cfg.guardianSection);
+  url.searchParams.set("page-size", String(Math.min(limit, 20)));
+  url.searchParams.set("show-fields", "trailText,thumbnail,bodyText");
+  if (category === "Economics" || category === "Markets") {
+    url.searchParams.set("q", cfg.query);
+  }
+
+  const res = await fetch(url.toString());
+  if (!res.ok) throw new Error(`Guardian HTTP ${res.status}`);
+
+  const json = await res.json();
+  const list = Array.isArray(json.response?.results) ? json.response.results : [];
+
+  return list.slice(0, limit).map((item, idx) => ({
+    id: sanitizeId(`guardian-${category}-${idx + 1}`),
+    title: item.webTitle || "",
+    description: item.fields?.trailText || "",
+    content: item.fields?.bodyText || item.fields?.trailText || "",
+    url: item.webUrl || "",
+    image: item.fields?.thumbnail || "",
+    publishedAt: item.webPublicationDate || null
+  }));
+}
+
+/**
+ * 4. Currents News API Fetcher
+ */
+async function fetchCurrentsApi(category, limit = 20) {
+  const apiKey = process.env.CURRENTS_API_KEY;
+  if (!apiKey) return [];
+
+  const cfg = CATEGORY_CONFIG[category] || { currentsCat: "general" };
+  const url = new URL("https://api.currentsapi.services/v1/latest-news");
+  url.searchParams.set("apiKey", apiKey);
+  url.searchParams.set("language", "en");
+  url.searchParams.set("category", cfg.currentsCat);
+
+  const res = await fetch(url.toString());
+  if (!res.ok) throw new Error(`Currents HTTP ${res.status}`);
+
+  const json = await res.json();
+  const list = Array.isArray(json.news) ? json.news : [];
+
+  return list.slice(0, limit).map((item, idx) => ({
+    id: sanitizeId(item.id || `currents-${category}-${idx + 1}`),
+    title: item.title || "",
+    description: item.description || "",
+    content: item.description || "",
+    url: item.url || "",
+    image: item.image && item.image !== "None" ? item.image : "",
+    publishedAt: item.published || null
+  }));
+}
+
+/**
+ * LLM1 ("Writer"): OpenAI via OPENAI_KEY
+ */
+async function callOpenAIWriter({ systemPrompt, userPrompt }) {
+  const apiKey = process.env.OPENAI_KEY;
+  if (!apiKey) {
+    throw new Error("Missing OPENAI_KEY environment variable.");
+  }
+
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: process.env.LLM1_MODEL || "gpt-4o-mini",
+      model: process.env.OPENAI_WRITER_MODEL || "gpt-6.1-terra",
       temperature: 0.2,
       messages: [
         { role: "system", content: systemPrompt },
@@ -134,7 +217,8 @@ async function callLLM1({ systemPrompt, userPrompt }) {
   });
 
   if (!res.ok) {
-    throw new Error(`LLM1 HTTP ${res.status}`);
+    const errBody = await res.text();
+    throw new Error(`OpenAI LLM1 HTTP ${res.status}: ${errBody}`);
   }
 
   const data = await res.json();
@@ -142,62 +226,131 @@ async function callLLM1({ systemPrompt, userPrompt }) {
 }
 
 /**
- * LLM2 ("Editor"): Audits candidate script against source data and returns JSON:
- * {"accuracy": <number 0-100>, "feedback": "<string>"}
- * Must be a DIFFERENT LLM API/model than LLM1.
+ * LLM2 ("Editor"): Google Gemini via GEMINI_API_KEY
+ * Audits script against source data and returns {"accuracy": <number>, "feedback": "<string>"}
  */
-async function callLLM2({ systemPrompt, userPrompt }) {
-  const apiKey = process.env.LLM2_API_KEY;
+async function callGeminiEditor({ systemPrompt, userPrompt }) {
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("Missing LLM2_API_KEY environment variable.");
+    throw new Error("Missing GEMINI_API_KEY environment variable.");
   }
 
-  // Example second-provider endpoint — swap URL/headers/body for your second LLM API
-  const res = await fetch(process.env.LLM2_ENDPOINT || "https://api.anthropic.com/v1/messages", {
+  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-3.8-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01"
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      model: process.env.LLM2_MODEL || "claude-3-5-haiku-latest",
-      max_tokens: 300,
-      temperature: 0,
-      system: systemPrompt,
-      messages: [
-        { role: "user", content: userPrompt }
-      ]
+      systemInstruction: {
+        parts: [{ text: systemPrompt }]
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: userPrompt }]
+        }
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json"
+      }
     })
   });
 
   if (!res.ok) {
-    throw new Error(`LLM2 HTTP ${res.status}`);
+    const errBody = await res.text();
+    throw new Error(`Gemini LLM2 HTTP ${res.status}: ${errBody}`);
   }
 
   const data = await res.json();
-  return data.content?.[0]?.text || "";
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+}
+
+/**
+ * Generates an MP3 voiceover via ElevenLabs Text-to-Speech for a `_cleared` story
+ * using ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID.
+ */
+async function generateElevenLabsAudio(story) {
+  const apiKey = process.env.ELEVENLABS_API_KEY;
+  const voiceId = (process.env.ELEVENLABS_VOICE_ID || "").trim();
+  if (!apiKey || !voiceId || !story.script) return "";
+
+  const modelId = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "xi-api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "audio/mpeg"
+    },
+    body: JSON.stringify({
+      text: story.script,
+      model_id: modelId
+    })
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`ElevenLabs HTTP ${res.status}: ${errText}`);
+  }
+
+  await fs.mkdir(AUDIO_DIR_PATH, { recursive: true });
+  const fileName = `${sanitizeId(story.id)}.mp3`;
+  const diskFilePath = path.join(AUDIO_DIR_PATH, fileName);
+  const arrayBuffer = await res.arrayBuffer();
+  await fs.writeFile(diskFilePath, Buffer.from(arrayBuffer));
+
+  return `./audio/${fileName}`;
 }
 
 async function main() {
-  const outputPath = path.join(__dirname, "cleared_stories.json");
+  const providerFetchers = [
+    fetchNewsDataIo,
+    fetchNewsApi,
+    fetchGuardianApi,
+    fetchCurrentsApi
+  ];
 
-  console.log("Starting My News pipeline (Business, Technology, Science, Economics, Markets)...");
+  console.log("Running My News pipeline with 4 news APIs + OpenAI (Writer) + Gemini (Editor)...");
   const repo = await runMyNewsPipeline({
-    providerFetchers: [fetchCurrentsNews, fetchNewsDataIo],
-    callLLM1,
-    callLLM2,
+    providerFetchers,
+    callLLM1: callOpenAIWriter,
+    callLLM2: callGeminiEditor,
     storiesPerCategory: 20,
     threshold: 95,
     maxIterations: 4,
-    outputFilePath: outputPath
+    outputFilePath: null
   });
 
-  console.log(`Done. Total _cleared stories: ${repo.clearedFlat.length}`);
-  console.log(`Saved to: ${outputPath}`);
+  for (const story of repo.clearedFlat) {
+    try {
+      story.audioUrl = await generateElevenLabsAudio(story);
+    } catch (err) {
+      console.warn(`ElevenLabs audio failed for [${story.id}]: ${err.message}`);
+      story.audioUrl = "";
+    }
+  }
+
+  for (const category of Object.keys(repo.byCategory)) {
+    const updatedMap = new Map(repo.clearedFlat.map((s) => [s.id, s]));
+    repo.byCategory[category] = repo.byCategory[category].map(
+      (item) => updatedMap.get(item.id) || item
+    );
+  }
+
+  await fs.mkdir(path.dirname(OUTPUT_JSON_PATH), { recursive: true });
+  await fs.writeFile(OUTPUT_JSON_PATH, JSON.stringify(repo, null, 2), "utf8");
+
+  console.log(`Pipeline complete. Cleared stories count: ${repo.clearedFlat.length}`);
+  console.log(`Saved repository to ${OUTPUT_JSON_PATH}`);
 }
 
 main().catch((err) => {
-  console.error("Pipeline failed:", err);
+  console.error("Pipeline error:", err);
   process.exit(1);
 });
