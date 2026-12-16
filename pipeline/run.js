@@ -5,7 +5,9 @@
  * - 5 Categories: Technology, Business, Science, Economics, Markets (up to 20 raw per category)
  * - LLM1 (Writer): OpenAI (OPENAI_KEY)
  * - LLM2 (Editor): Google Gemini (GEMINI_API_KEY) — requires >95% accuracy for `_cleared`
- * - Voiceover: ElevenLabs TTS (ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID with built-in voice fallback)
+ *
+ * Note: Bulk ElevenLabs audio generation during pipeline runs is disabled so credits
+ * are only spent when a user clicks a story in the app.
  */
 
 const fs = require("fs/promises");
@@ -14,7 +16,6 @@ const { runMyNewsPipeline } = require("./storyPipeline");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 const OUTPUT_JSON_PATH = path.join(REPO_ROOT, "data", "cleared_stories.json");
-const AUDIO_DIR_PATH = path.join(REPO_ROOT, "audio");
 
 const CATEGORY_CONFIG = {
   Technology: {
@@ -280,54 +281,6 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
     .join("");
 }
 
-/**
- * Generates an MP3 voiceover via ElevenLabs Text-to-Speech for a `_cleared` story.
- * Tries ELEVENLABS_VOICE_ID first and falls back to built-in premade voice `JBFqnCBsd6RMkjVDRZzb`
- * if the custom voice ID is unavailable or not found.
- */
-async function generateElevenLabsAudio(story) {
-  const apiKey = process.env.ELEVENLABS_API_KEY;
-  if (!apiKey || !story.script) return "";
-
-  const primaryVoiceId = (process.env.ELEVENLABS_VOICE_ID || "").trim() || "JBFqnCBsd6RMkjVDRZzb";
-  const fallbackVoiceId = "JBFqnCBsd6RMkjVDRZzb";
-  const modelId = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
-
-  async function requestTts(voiceId) {
-    const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
-    return fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "xi-api-key": apiKey,
-        "Content-Type": "application/json",
-        Accept: "audio/mpeg"
-      },
-      body: JSON.stringify({
-        text: story.script,
-        model_id: modelId
-      })
-    });
-  }
-
-  let res = await requestTts(primaryVoiceId);
-  if (!res.ok && primaryVoiceId !== fallbackVoiceId) {
-    res = await requestTts(fallbackVoiceId);
-  }
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`ElevenLabs HTTP ${res.status}: ${errText}`);
-  }
-
-  await fs.mkdir(AUDIO_DIR_PATH, { recursive: true });
-  const fileName = `${sanitizeId(story.id)}.mp3`;
-  const diskFilePath = path.join(AUDIO_DIR_PATH, fileName);
-  const arrayBuffer = await res.arrayBuffer();
-  await fs.writeFile(diskFilePath, Buffer.from(arrayBuffer));
-
-  return `./audio/${fileName}`;
-}
-
 async function main() {
   const providerFetchers = [
     fetchNewsDataIo,
@@ -347,13 +300,9 @@ async function main() {
     outputFilePath: null
   });
 
+  // Do not pre-generate ElevenLabs audio in bulk; audio is generated on click in the UI.
   for (const story of repo.clearedFlat) {
-    try {
-      story.audioUrl = await generateElevenLabsAudio(story);
-    } catch (err) {
-      console.warn(`ElevenLabs audio failed for [${story.id}]: ${err.message}`);
-      story.audioUrl = "";
-    }
+    story.audioUrl = "";
   }
 
   for (const category of Object.keys(repo.byCategory)) {
@@ -374,3 +323,20 @@ main().catch((err) => {
   console.error("Pipeline error:", err);
   process.exit(1);
 });
+```[cite: 9]
+
+---
+
+### `netlify.toml`
+
+```toml
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+```[cite: 10]
