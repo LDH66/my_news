@@ -39,7 +39,7 @@ exports.handler = async (event) => {
   }
 
   const primaryVoiceId = String(process.env.ELEVENLABS_VOICE_ID || "").trim() || FALLBACK_VOICE_ID;
-  const modelId = String(process.env.ELEVENLABS_MODEL_ID || "").trim() || "eleven_multilingual_v2";
+  const modelId = String(process.env.ELEVENLABS_MODEL_ID || "").trim() || "eleven_flash_v2_5";
 
   async function requestAudio(voiceId) {
     const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
