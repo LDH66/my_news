@@ -323,20 +323,4 @@ main().catch((err) => {
   console.error("Pipeline error:", err);
   process.exit(1);
 });
-```[cite: 9]
-
----
-
-### `netlify.toml`
-
-```toml
-[build]
-  publish = "."
-  functions = "netlify/functions"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "SAMEORIGIN"
-    X-Content-Type-Options = "nosniff"
-```[cite: 10]
+```[cite: 6]
