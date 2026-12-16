@@ -4,7 +4,7 @@
  * - Dedicated row per news genre: Technology, Business, Science, Economics, Markets
  * - Two visible columns with side-scroll below the advert
  * - Title-only captions (max 6 words + "...") outside underneath each thumbnail
- * - Real images from news APIs with genre-specific fallbacks & image-first sorting
+ * - Real images with image-first sorting and styled per-genre fallbacks (no broken-image icons)
  * - On-demand TTS audio via /.netlify/functions/tts triggered on user click (no auto-play on load)
  */
 document.addEventListener("DOMContentLoaded", async () => {
@@ -13,89 +13,60 @@ document.addEventListener("DOMContentLoaded", async () => {
   const MAX_TITLE_WORDS = 6;
   const TTS_ENDPOINT = "/.netlify/functions/tts";
 
-  const GENRE_THEMES = {
+  const GENRE_STYLES = {
     Technology: {
       badge: "TECH",
-      bgStart: "#0c192e",
-      bgEnd: "#132c4e",
+      gradient: "linear-gradient(135deg, #0b192e 0%, #132c4e 100%)",
       accent: "#38bdf8",
-      ring: "rgba(56, 189, 248, 0.22)"
+      border: "rgba(56, 189, 248, 0.35)"
     },
     Business: {
       badge: "BUSINESS",
-      bgStart: "#151c2b",
-      bgEnd: "#262318",
+      gradient: "linear-gradient(135deg, #141b29 0%, #262216 100%)",
       accent: "#eab308",
-      ring: "rgba(234, 179, 8, 0.22)"
+      border: "rgba(234, 179, 8, 0.35)"
     },
     Science: {
       badge: "SCIENCE",
-      bgStart: "#0c2226",
-      bgEnd: "#123b3a",
+      gradient: "linear-gradient(135deg, #0a2024 0%, #123b3a 100%)",
       accent: "#2dd4bf",
-      ring: "rgba(45, 212, 191, 0.22)"
+      border: "rgba(45, 212, 191, 0.35)"
     },
     Economics: {
       badge: "ECONOMICS",
-      bgStart: "#1a172e",
-      bgEnd: "#2c2247",
+      gradient: "linear-gradient(135deg, #18152b 0%, #2b2145 100%)",
       accent: "#a78bfa",
-      ring: "rgba(167, 139, 250, 0.22)"
+      border: "rgba(167, 139, 250, 0.35)"
     },
     Markets: {
       badge: "MARKETS",
-      bgStart: "#0f241c",
-      bgEnd: "#153b2b",
+      gradient: "linear-gradient(135deg, #0d221a 0%, #143a2a 100%)",
       accent: "#34d399",
-      ring: "rgba(52, 211, 153, 0.22)"
+      border: "rgba(52, 211, 153, 0.35)"
     }
   };
 
-  function buildGenreFallbackSvg(genre) {
-    const theme = GENRE_THEMES[genre] || {
-      badge: String(genre || "MY NEWS").toUpperCase(),
-      bgStart: "#131e31",
-      bgEnd: "#1e2d47",
-      accent: "#c9a44c",
-      ring: "rgba(201, 164, 76, 0.22)"
-    };
-
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
-      <defs>
-        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${theme.bgStart}"/>
-          <stop offset="100%" stop-color="${theme.bgEnd}"/>
-        </linearGradient>
-      </defs>
-      <rect width="800" height="800" fill="url(#g)"/>
-      <circle cx="670" cy="130" r="220" fill="${theme.ring}"/>
-      <circle cx="130" cy="690" r="180" fill="${theme.ring}"/>
-      <rect x="64" y="64" width="672" height="672" rx="36" fill="none" stroke="${theme.accent}" stroke-opacity="0.35" stroke-width="3"/>
-      <rect x="110" y="255" width="190" height="8" rx="4" fill="${theme.accent}"/>
-      <text x="110" y="220" fill="${theme.accent}" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="5">MY NEWS</text>
-      <text x="110" y="425" fill="#f8fafc" font-family="Inter, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="3">${theme.badge}</text>
-      <text x="110" y="485" fill="#94a3b8" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="500">Briefing & Audio</text>
-    </svg>`;
-
-    return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+  function resolveGenre(rawGenre) {
+    return (
+      GENRES.find((g) => g.toLowerCase() === String(rawGenre || "").toLowerCase()) ||
+      "Business"
+    );
   }
 
-  const GENRE_FALLBACK_IMAGES = Object.fromEntries(
-    GENRES.map((genre) => [genre, buildGenreFallbackSvg(genre)])
-  );
-  const DEFAULT_FALLBACK_IMAGE = buildGenreFallbackSvg("Business");
-
-  function getGenreFallback(genre) {
-    const matched = GENRES.find(
-      (g) => g.toLowerCase() === String(genre || "").toLowerCase()
-    );
-    return matched ? GENRE_FALLBACK_IMAGES[matched] : DEFAULT_FALLBACK_IMAGE;
+  function getGenreStyle(rawGenre) {
+    const genre = resolveGenre(rawGenre);
+    return GENRE_STYLES[genre] || {
+      badge: genre.toUpperCase(),
+      gradient: "linear-gradient(135deg, #131e31 0%, #1d2c46 100%)",
+      accent: "#c9a44c",
+      border: "rgba(201, 164, 76, 0.35)"
+    };
   }
 
   function getCleanImageUrl(rawUrl) {
     if (typeof rawUrl !== "string") return "";
     const trimmed = rawUrl.trim();
-    if (!trimmed || trimmed.startsWith("data:image/svg+xml")) return "";
+    if (!trimmed || trimmed.startsWith("data:")) return "";
     return trimmed;
   }
 
@@ -110,6 +81,128 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     }
     return [...withImg, ...withoutImg];
+  }
+
+  function ensureFallbackCard(hostEl, rawGenre) {
+    if (!hostEl) return null;
+    const style = getGenreStyle(rawGenre);
+    let fallbackEl = hostEl.querySelector(".genre-fallback-card");
+    if (!fallbackEl) {
+      fallbackEl = document.createElement("div");
+      fallbackEl.className = "genre-fallback-card";
+      fallbackEl.style.cssText = [
+        "position:relative",
+        "width:100%",
+        "height:100%",
+        "display:flex",
+        "flex-direction:column",
+        "justify-content:center",
+        "align-items:flex-start",
+        "padding:14%",
+        "box-sizing:border-box",
+        "border-radius:inherit",
+        "overflow:hidden",
+        "user-select:none"
+      ].join(";");
+
+      const brandTag = document.createElement("span");
+      brandTag.className = "genre-fallback-brand";
+      brandTag.style.cssText = [
+        "font-size:0.65rem",
+        "font-weight:700",
+        "letter-spacing:0.14em",
+        "text-transform:uppercase",
+        "margin-bottom:6px"
+      ].join(";");
+
+      const bar = document.createElement("span");
+      bar.className = "genre-fallback-bar";
+      bar.style.cssText = [
+        "width:32px",
+        "height:3px",
+        "border-radius:2px",
+        "margin-bottom:8px"
+      ].join(";");
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "genre-fallback-label";
+      titleEl.style.cssText = [
+        "font-size:1rem",
+        "font-weight:800",
+        "letter-spacing:0.06em",
+        "color:#f8fafc",
+        "line-height:1.15"
+      ].join(";");
+
+      const subEl = document.createElement("span");
+      subEl.className = "genre-fallback-sub";
+      subEl.style.cssText = [
+        "font-size:0.68rem",
+        "color:#94a3b8",
+        "margin-top:4px"
+      ].join(";");
+      subEl.textContent = "Briefing & Audio";
+
+      fallbackEl.appendChild(brandTag);
+      fallbackEl.appendChild(bar);
+      fallbackEl.appendChild(titleEl);
+      fallbackEl.appendChild(subEl);
+      hostEl.appendChild(fallbackEl);
+    }
+
+    fallbackEl.style.background = style.gradient;
+    fallbackEl.style.border = `1px solid ${style.border}`;
+
+    const brandTag = fallbackEl.querySelector(".genre-fallback-brand");
+    const bar = fallbackEl.querySelector(".genre-fallback-bar");
+    const titleEl = fallbackEl.querySelector(".genre-fallback-label");
+    if (brandTag) {
+      brandTag.textContent = "MY NEWS";
+      brandTag.style.color = style.accent;
+    }
+    if (bar) {
+      bar.style.background = style.accent;
+    }
+    if (titleEl) {
+      titleEl.textContent = style.badge;
+    }
+
+    return fallbackEl;
+  }
+
+  function applySmartImage(imgEl, hostEl, primaryUrl, rawGenre) {
+    if (!imgEl) return;
+    const targetHost = hostEl || imgEl.parentElement;
+    const cleanUrl = getCleanImageUrl(primaryUrl);
+
+    const showFallback = () => {
+      imgEl.onerror = null;
+      imgEl.onload = null;
+      imgEl.style.display = "none";
+      const fb = ensureFallbackCard(targetHost, rawGenre);
+      if (fb) fb.style.display = "flex";
+    };
+
+    const showImage = () => {
+      imgEl.style.display = "";
+      const fb = targetHost ? targetHost.querySelector(".genre-fallback-card") : null;
+      if (fb) fb.style.display = "none";
+    };
+
+    if (!cleanUrl) {
+      showFallback();
+      return;
+    }
+
+    imgEl.onload = () => {
+      if (imgEl.naturalWidth > 0) {
+        showImage();
+      } else {
+        showFallback();
+      }
+    };
+    imgEl.onerror = showFallback;
+    imgEl.src = cleanUrl;
   }
 
   const baseData = window.NEWS_DATA || { videos: [], otherStories: [], topics: GENRES };
@@ -321,17 +414,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  function applyImageWithFallback(imgEl, primaryUrl, genre = "Business") {
-    if (!imgEl) return;
-    const fallback = getGenreFallback(genre);
-    const cleanUrl = getCleanImageUrl(primaryUrl);
-    imgEl.onerror = () => {
-      imgEl.onerror = null;
-      imgEl.src = fallback;
-    };
-    imgEl.src = cleanUrl || fallback;
-  }
-
   function highlightActiveCard() {
     const activeId = currentStory ? currentStory.id : "";
     document.querySelectorAll(".story-card").forEach((card) => {
@@ -353,16 +435,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const thumbWrap = document.createElement("div");
       thumbWrap.className = "story-card-thumb";
+      thumbWrap.style.position = "relative";
 
       const img = document.createElement("img");
       img.alt = displayTitle || "News story";
       img.loading = "lazy";
-      applyImageWithFallback(
+      thumbWrap.appendChild(img);
+      applySmartImage(
         img,
+        thumbWrap,
         story.thumbnailImg || story.image || story.posterImg,
         story.category
       );
-      thumbWrap.appendChild(img);
 
       const caption = document.createElement("div");
       caption.className = "story-card-caption";
@@ -433,8 +517,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!storyObj) return;
     currentStory = storyObj;
 
-    applyImageWithFallback(
+    const posterHost = videoPosterImg ? videoPosterImg.parentElement : null;
+    applySmartImage(
       videoPosterImg,
+      posterHost,
       storyObj.posterImg || storyObj.image || storyObj.thumbnailImg,
       storyObj.category
     );
@@ -461,7 +547,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (adBrand) adBrand.textContent = ad.brand || "MY NEWS SPONSOR";
     if (adHeadline) adHeadline.textContent = ad.headline || "Featured Partner";
     if (adCta) adCta.textContent = ad.cta || "Learn More";
-    if (adImage) applyImageWithFallback(adImage, ad.imageUrl, storyObj.category);
+    if (adImage) {
+      applySmartImage(adImage, adImage.parentElement, ad.imageUrl, storyObj.category);
+    }
     if (adContainer) adContainer.href = ad.targetUrl || "#";
 
     if (rebuildLists) {
@@ -487,12 +575,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!clearedList.length) return;
 
       const mappedAll = clearedList.map((item, index) => {
-        const genre =
-          GENRES.find(
-            (g) => g.toLowerCase() === String(item.category || "").toLowerCase()
-          ) || "Business";
+        const genre = resolveGenre(item.category);
         const cleanImg = getCleanImageUrl(item.image);
-        const displayImg = cleanImg || getGenreFallback(genre);
         const shortTitle = formatShortTitle(item.title || "");
 
         return {
@@ -504,9 +588,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           summary: item.summary || "",
           script: item.script || item.summary || item.title || "",
           audioUrl: item.audioUrl || "",
-          image: displayImg,
-          posterImg: displayImg,
-          thumbnailImg: displayImg,
+          image: cleanImg,
+          posterImg: cleanImg,
+          thumbnailImg: cleanImg,
           shortCaption: shortTitle,
           ticker: `${genre.toUpperCase()} • VERIFIED`,
           duration: "0:45 / 1:00",
@@ -517,7 +601,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               brand: "MY NEWS PARTNER",
               headline: "Sponsored Briefing",
               cta: "Explore",
-              imageUrl: getGenreFallback(genre),
+              imageUrl: "",
               targetUrl: "#"
             }
         };
@@ -559,8 +643,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  if (videoPosterImg) {
-    videoPosterImg.addEventListener("click", (e) => {
+  const posterHostEl = videoPosterImg ? videoPosterImg.parentElement : null;
+  if (posterHostEl) {
+    posterHostEl.addEventListener("click", (e) => {
       e.stopPropagation();
       playElevenLabsStoryAudio(currentStory, false);
     });
