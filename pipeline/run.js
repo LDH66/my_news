@@ -242,7 +242,7 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
     throw new Error("Missing GEMINI_API_KEY environment variable.");
   }
 
-  const model = process.env.GEMINI_EDITOR_MODEL || "gemini-2.5-flash";
+  const model = (process.env.GEMINI_EDITOR_MODEL || "gemini-3.5-flash-lite").replace(/^models\//, "");
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const res = await fetch(endpoint, {
@@ -273,7 +273,11 @@ async function callGeminiEditor({ systemPrompt, userPrompt }) {
   }
 
   const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return parts
+    .filter((part) => !part?.thought)
+    .map((part) => part?.text || "")
+    .join("");
 }
 
 /**
