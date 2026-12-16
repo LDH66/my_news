@@ -503,13 +503,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function closeDrawer() {
     if (!drawer) return;
+    if (drawer.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     drawer.classList.remove("open");
     drawer.setAttribute("aria-hidden", "true");
+    drawer.inert = true;
   }
 
   function openDrawer(viewName) {
     if (!drawer || !drawerTitle || !drawerBody) return;
     setActiveNav(viewName);
+    drawer.inert = false;
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
 
@@ -569,12 +574,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else if (viewName === "search") {
       drawerTitle.textContent = "Search News Stories";
       drawerBody.innerHTML = `
-        <input class="ui-input" type="search" id="search-input" placeholder="Search headlines, genres..." autofocus />
+        <input class="ui-input" type="search" id="search-input" placeholder="Search headlines, genres..." />
         <div id="search-results" style="display:flex;flex-direction:column;gap:8px;"></div>
       `;
 
       const searchInput = document.getElementById("search-input");
       const resultsBox = document.getElementById("search-results");
+      requestAnimationFrame(() => searchInput?.focus());
 
       const renderResults = (query = "") => {
         if (!resultsBox) return;
