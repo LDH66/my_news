@@ -2,12 +2,15 @@
  * app.js
  * - Related Videos row (max 8 items)
  * - Dedicated row per news genre: Technology, Business, Science, Economics, Markets
+ * - Two visible columns with side-scroll below the advert
+ * - Title-only captions (max 6 words + "...") outside underneath each thumbnail
  * - Real images from news APIs with automatic fallback on load error
- * - ElevenLabs MP3 playback on story image/thumbnail click (no Web Speech API)
+ * - Audio triggered on story click (no auto-play on load)
  */
 document.addEventListener("DOMContentLoaded", async () => {
   const GENRES = ["Technology", "Business", "Science", "Economics", "Markets"];
   const MAX_RELATED_VIDEOS = 8;
+  const MAX_TITLE_WORDS = 6;
   const FALLBACK_IMAGE =
     "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1080&q=80";
 
@@ -35,9 +38,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   let currentStory = relatedVideos[0] || allStories[0] || null;
   let selectedTopics = new Set(GENRES);
 
-  // Dedicated HTML5 Audio element for ElevenLabs MP3 voiceovers
+  // Dedicated HTML5 Audio element (triggered only on user click)
   const voiceAudio = new Audio();
-  voiceAudio.preload = "auto";
+  voiceAudio.preload = "none";
 
   if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock("portrait").catch(() => {});
@@ -67,6 +70,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   const drawerTitle = document.getElementById("drawer-title");
   const drawerBody = document.getElementById("drawer-body");
   const navButtons = document.querySelectorAll(".nav-item");
+
+  function formatShortTitle(rawTitle) {
+    const cleaned = String(rawTitle || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return "";
+    const words = cleaned.split(" ");
+    if (words.length <= MAX_TITLE_WORDS) {
+      return cleaned;
+    }
+    return `${words.slice(0, MAX_TITLE_WORDS).join(" ")}...`;
+  }
 
   function setAudioBadge(text, speaking = false) {
     if (!audioStatusBadge) return;
@@ -147,21 +162,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     trackElement.innerHTML = "";
 
     items.forEach((story) => {
+      const displayTitle = formatShortTitle(story.title || story.shortCaption || "");
       const card = document.createElement("button");
       card.type = "button";
       card.className = `story-card ${currentStory && story.id === currentStory.id ? "active" : ""}`;
-      card.setAttribute("aria-label", story.shortCaption || story.title || "Story");
+      card.setAttribute("aria-label", story.title || displayTitle || "Story");
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "story-card-thumb";
 
       const img = document.createElement("img");
-      img.alt = story.shortCaption || story.title || "News story";
+      img.alt = displayTitle || "News story";
       img.loading = "lazy";
       applyImageWithFallback(img, story.thumbnailImg || story.image || story.posterImg);
+      thumbWrap.appendChild(img);
 
       const caption = document.createElement("div");
       caption.className = "story-card-caption";
-      caption.textContent = story.shortCaption || story.title || "";
+      caption.textContent = displayTitle;
 
-      card.appendChild(img);
+      card.appendChild(thumbWrap);
       card.appendChild(caption);
 
       card.addEventListener("click", () => {
@@ -274,6 +294,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           GENRES.find(
             (g) => g.toLowerCase() === String(item.category || "").toLowerCase()
           ) || "Business";
+        const shortTitle = formatShortTitle(item.title || "");
 
         return {
           id: item.id,
@@ -286,7 +307,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           image: apiImg,
           posterImg: apiImg,
           thumbnailImg: apiImg,
-          shortCaption: item.title,
+          shortCaption: shortTitle,
           ticker: `${genre.toUpperCase()} • VERIFIED`,
           duration: "0:45 / 1:00",
           embedUrl: "",
@@ -326,7 +347,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const targetId = btn.dataset.scrollTarget;
         const trackEl = document.getElementById(targetId);
         if (!trackEl) return;
-        const step = trackEl.clientWidth * 0.72;
+        const step = trackEl.clientWidth;
         if (trackEl.scrollLeft + trackEl.clientWidth >= trackEl.scrollWidth - 5) {
           trackEl.scrollTo({ left: 0, behavior: "smooth" });
         } else {
