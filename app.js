@@ -5,14 +5,21 @@
  * - Two visible columns with side-scroll below the advert
  * - Title-only captions (max 6 words + "...") outside underneath each thumbnail
  * - Real images from news APIs with automatic fallback on load error
- * - Audio triggered on story click (no auto-play on load)
+ * - On-demand TTS audio via /.netlify/functions/tts triggered on user click (no auto-play on load)
  */
 document.addEventListener("DOMContentLoaded", async () => {
   const GENRES = ["Technology", "Business", "Science", "Economics", "Markets"];
   const MAX_RELATED_VIDEOS = 8;
   const MAX_TITLE_WORDS = 6;
+  const TTS_ENDPOINT = "/.netlify/functions/tts";
   const FALLBACK_IMAGE =
-    "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1080&q=80";
+    "data:image/svg+xml;charset=UTF-8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+        <rect width="800" height="800" fill="#131e31"/>
+        <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#c9a44c" font-family="Inter, Arial, sans-serif" font-size="36" font-weight="700">MY NEWS</text>
+      </svg>`
+    );
 
   const baseData = window.NEWS_DATA || { videos: [], otherStories: [], topics: GENRES };
   let relatedVideos = (baseData.videos || []).slice(0, MAX_RELATED_VIDEOS);
@@ -37,6 +44,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   let allStories = [...relatedVideos, ...Object.values(storiesByGenre).flat()];
   let currentStory = relatedVideos[0] || allStories[0] || null;
   let selectedTopics = new Set(GENRES);
+  let isGeneratingAudio = false;
 
   // Dedicated HTML5 Audio element (triggered only on user click)
   const voiceAudio = new Audio();
@@ -114,37 +122,108 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   voiceAudio.addEventListener("error", () => {
-    setAudioBadge("MP3 NOT FOUND", false);
+    setAudioBadge("AUDIO ERROR", false);
   });
 
-  function playElevenLabsStoryAudio(storyObj, forceRestart = false) {
-    const audioUrl =
-      storyObj && typeof storyObj.audioUrl === "string" ? storyObj.audioUrl.trim() : "";
+  async function fetchOnDemandAudioUrl(storyObj) {
+    const spokenText = String(
+      storyObj.script || storyObj.summary || storyObj.title || ""
+    ).trim();
 
-    if (!audioUrl) {
-      setAudioBadge("NO MP3 IN STORY", false);
-      return;
+    if (!spokenText) {
+      throw new Error("No script text available for TTS");
     }
 
-    const cleanPath = audioUrl.replace(/^\.\//, "");
-    const isSameTrack = Boolean(voiceAudio.src) && voiceAudio.src.endsWith(cleanPath);
-    const isPlayingNow = isSameTrack && !voiceAudio.paused;
+    const res = await fetch(TTS_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: storyObj.id,
+        title: storyObj.title || "",
+        category: storyObj.category || "",
+        text: spokenText,
+        script: spokenText
+      })
+    });
 
-    if (isPlayingNow && !forceRestart) {
-      stopVoiceAudio();
-      return;
+    if (!res.ok) {
+      throw new Error(`TTS function HTTP ${res.status}`);
     }
 
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (contentType.includes("application/json")) {
+      const payload = await res.json();
+      const url = payload.audioUrl || payload.url || "";
+      if (!url && payload.audioBase64) {
+        return `data:${payload.mimeType || "audio/mpeg"};base64,${payload.audioBase64}`;
+      }
+      if (!url) {
+        throw new Error("TTS JSON response missing audioUrl");
+      }
+      return url;
+    }
+
+    const audioBlob = await res.blob();
+    if (!audioBlob || audioBlob.size === 0) {
+      throw new Error("Empty audio response from TTS function");
+    }
+    return URL.createObjectURL(audioBlob);
+  }
+
+  function startAudioPlayback(audioUrl) {
     voiceAudio.pause();
     voiceAudio.currentTime = 0;
     voiceAudio.src = audioUrl;
     setAudioBadge("PLAYING VOICE", true);
+    if (storySourceLabel) {
+      storySourceLabel.textContent = "ELEVENLABS READY";
+    }
 
     const playPromise = voiceAudio.play();
     if (playPromise && typeof playPromise.catch === "function") {
       playPromise.catch(() => {
         setAudioBadge("TAP TO PLAY AUDIO", false);
       });
+    }
+  }
+
+  async function playElevenLabsStoryAudio(storyObj, forceRestart = false) {
+    if (!storyObj) return;
+
+    let audioUrl = typeof storyObj.audioUrl === "string" ? storyObj.audioUrl.trim() : "";
+
+    if (audioUrl) {
+      const cleanPath = audioUrl.replace(/^\.\//, "");
+      const isSameTrack = Boolean(voiceAudio.src) && voiceAudio.src.endsWith(cleanPath);
+      const isPlayingNow = isSameTrack && !voiceAudio.paused;
+
+      if (isPlayingNow && !forceRestart) {
+        stopVoiceAudio();
+        return;
+      }
+
+      startAudioPlayback(audioUrl);
+      return;
+    }
+
+    if (isGeneratingAudio) return;
+    isGeneratingAudio = true;
+    setAudioBadge("GENERATING VOICE...", true);
+
+    try {
+      audioUrl = await fetchOnDemandAudioUrl(storyObj);
+      storyObj.audioUrl = audioUrl;
+      if (currentStory && currentStory.id === storyObj.id) {
+        startAudioPlayback(audioUrl);
+      }
+    } catch (err) {
+      console.error("On-demand TTS failed:", err);
+      setAudioBadge("TTS UNAVAILABLE", false);
+      if (storySourceLabel) {
+        storySourceLabel.textContent = "ON-DEMAND TTS FAILED";
+      }
+    } finally {
+      isGeneratingAudio = false;
     }
   }
 
@@ -157,6 +236,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     imgEl.src = primaryUrl && primaryUrl.trim() ? primaryUrl.trim() : FALLBACK_IMAGE;
   }
 
+  function highlightActiveCard() {
+    const activeId = currentStory ? currentStory.id : "";
+    document.querySelectorAll(".story-card").forEach((card) => {
+      card.classList.toggle("active", card.dataset.storyId === activeId);
+    });
+  }
+
   function renderCarousel(trackElement, items) {
     if (!trackElement) return;
     trackElement.innerHTML = "";
@@ -165,6 +251,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const displayTitle = formatShortTitle(story.title || story.shortCaption || "");
       const card = document.createElement("button");
       card.type = "button";
+      card.dataset.storyId = story.id;
       card.className = `story-card ${currentStory && story.id === currentStory.id ? "active" : ""}`;
       card.setAttribute("aria-label", story.title || displayTitle || "Story");
 
@@ -187,7 +274,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       card.addEventListener("click", () => {
         closeDrawer();
         setActiveNav("home");
-        loadStory(story, false);
+        loadStory(story, false, false);
         playElevenLabsStoryAudio(story, true);
       });
 
@@ -237,7 +324,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     wireScrollButtons();
   }
 
-  function loadStory(storyObj, autoStartEmbed = false) {
+  function renderAllCarousels() {
+    renderCarousel(relatedCarouselTrack, relatedVideos.slice(0, MAX_RELATED_VIDEOS));
+    buildGenreSections();
+  }
+
+  function loadStory(storyObj, autoStartEmbed = false, rebuildLists = true) {
     if (!storyObj) return;
     currentStory = storyObj;
 
@@ -250,8 +342,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (videoTicker) videoTicker.textContent = storyObj.ticker || `${storyObj.category || "MY NEWS"}`;
     if (videoDuration) videoDuration.textContent = storyObj.duration || "0:45 / 1:00";
     if (storySourceLabel) {
-      storySourceLabel.textContent = storyObj.audioUrl ? "ELEVENLABS READY" : "NO MP3 GENERATED";
+      storySourceLabel.textContent = storyObj.audioUrl ? "ELEVENLABS READY" : "TAP FOR ON-DEMAND VOICE";
     }
+    setAudioBadge(storyObj.audioUrl ? "TAP FOR VOICE" : "TAP IMAGE FOR VOICE", false);
 
     if (videoIframe && broadcastOverlay) {
       if (autoStartEmbed && storyObj.embedUrl) {
@@ -270,8 +363,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (adImage) applyImageWithFallback(adImage, ad.imageUrl);
     if (adContainer) adContainer.href = ad.targetUrl || "#";
 
-    renderCarousel(relatedCarouselTrack, relatedVideos.slice(0, MAX_RELATED_VIDEOS));
-    buildGenreSections();
+    if (rebuildLists) {
+      renderAllCarousels();
+    } else {
+      highlightActiveCard();
+    }
   }
 
   async function hydrateFromClearedFeed() {
@@ -282,9 +378,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!res.ok) return;
 
       const repo = await res.json();
-      const clearedList = Array.isArray(repo.clearedFlat)
-        ? repo.clearedFlat.filter((item) => item.status === "_cleared")
-        : [];
+      const rawCleared = Array.isArray(repo.clearedFlat) ? repo.clearedFlat : [];
+      const clearedList = rawCleared.filter(
+        (item) => !item.status || item.status === "_cleared"
+      );
 
       if (!clearedList.length) return;
 
@@ -298,11 +395,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         return {
           id: item.id,
-          status: item.status,
-          veracityScore: item.veracityScore,
+          status: item.status || "_cleared",
+          veracityScore: item.veracityScore ?? item.accuracyScore,
           category: genre,
           title: item.title,
-          script: item.script,
+          summary: item.summary || "",
+          script: item.script || item.summary || item.title || "",
           audioUrl: item.audioUrl || "",
           image: apiImg,
           posterImg: apiImg,
@@ -332,7 +430,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       allStories = [...relatedVideos, ...mappedAll];
       const firstStory = relatedVideos[0] || mappedAll[0];
       if (firstStory) {
-        loadStory(firstStory, false);
+        loadStory(firstStory, false, true);
       }
     } catch {
       // Keep initial stories when JSON feed is unavailable
@@ -368,7 +466,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (btnPlayToggle) {
     btnPlayToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (currentStory && currentStory.audioUrl) {
+      if (currentStory) {
         playElevenLabsStoryAudio(currentStory, false);
       } else if (currentStory && currentStory.embedUrl && videoIframe && broadcastOverlay) {
         stopVoiceAudio();
@@ -502,7 +600,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           btn.addEventListener("click", () => {
             const chosen = allStories.find((v) => v.id === btn.dataset.vid);
             if (chosen) {
-              loadStory(chosen, false);
+              loadStory(chosen, false, false);
               playElevenLabsStoryAudio(chosen, true);
             }
             closeDrawer();
@@ -549,7 +647,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             (storiesByGenre[genre] && storiesByGenre[genre][0]) ||
             allStories.find((s) => s.category === genre);
           if (match) {
-            loadStory(match, false);
+            loadStory(match, false, false);
           }
           closeDrawer();
           setActiveNav("home");
@@ -588,11 +686,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       closeDrawer();
       setActiveNav("home");
       if (currentStory) {
-        loadStory(currentStory, false);
+        loadStory(currentStory, false, false);
       }
     });
   }
 
-  loadStory(currentStory, false);
+  loadStory(currentStory, false, true);
   await hydrateFromClearedFeed();
 });
