@@ -1,193 +1,160 @@
 /**
- * storyPipeline.js
- * Server/worker ingestion and verification pipeline for MY NEWS.
- * - Pulls up to 20 stories per category across Business, Technology, Science, Economics, and Markets.
- * - LLM1 ("Writer") drafts a ~60-word broadcast script maximizing factual fidelity and causal integrity.
- * - LLM2 ("Editor") scores Script 1 against source data and requires >95% accuracy to mark `_cleared`.
- * - Loops back to LLM1 with Editor feedback until >95% or maxAttempts is reached.
+ * pipeline/storyPipeline.js
+ * Coordinates fetching raw stories across providers, drafting with LLM1 (Writer),
+ * auditing accuracy with LLM2 (Editor), and returning cleared stories.
  */
 
 const fs = require("fs/promises");
 const path = require("path");
 
-const CATEGORIES = [
-  "Business",
-  "Technology",
-  "Science",
-  "Economics",
-  "Markets"
-];
+const CATEGORIES = ["Technology", "Business", "Science", "Economics", "Markets"];
 
-/**
- * Fetches up to `limit` (default 20) stories for a single category using a provided
- * provider fetcher function: `async (category, limit) => Array<RawArticle>`.
- */
-async function fetchTop20ForCategory(category, fetchFromProvider, limit = 20) {
-  if (!CATEGORIES.includes(category)) {
-    throw new Error(`Unsupported category: ${category}`);
-  }
-  if (typeof fetchFromProvider !== "function") {
-    throw new Error("fetchFromProvider must be an async function");
-  }
-
-  const rawItems = await fetchFromProvider(category, limit);
-  const list = Array.isArray(rawItems) ? rawItems.slice(0, limit) : [];
-
-  return list.map((item, index) => ({
-    id: item.id || `${category.toLowerCase()}-${index + 1}`,
-    category,
-    title: (item.title || "Untitled Story").trim(),
-    image: (item.image || item.urlToImage || item.image_url || "").trim(),
-    sourceText: (item.content || item.description || item.summary || item.title || "").trim(),
-    sourceUrl: (item.url || item.link || "").trim(),
-    publishedAt: item.publishedAt || item.pubDate || null
-  }));
-}
-
-/**
- * Aggregates stories across multiple free news API fetchers up to `limit` per category.
- * Pass an array of provider functions: [fetchNewsData, fetchCurrents, fetchGNews].
- */
-async function fetchFromMultipleApis(category, providerFetchers, limit = 20) {
-  const collected = [];
-  const seenKeys = new Set();
-
-  for (const fetcher of providerFetchers) {
-    if (collected.length >= limit) break;
-    try {
-      const batch = await fetcher(category, limit);
-      if (!Array.isArray(batch)) continue;
-
-      for (const article of batch) {
-        const dedupeKey = (article.url || article.link || article.title || "").toLowerCase().trim();
-        if (!dedupeKey || seenKeys.has(dedupeKey)) continue;
-        seenKeys.add(dedupeKey);
-        collected.push(article);
-        if (collected.length >= limit) break;
-      }
-    } catch (err) {
-      console.warn(`[${category}] Provider failed: ${err.message}`);
-    }
-  }
-
-  return collected.slice(0, limit);
-}
-
-/**
- * LLM1 ("Writer"): Generates a ~60-word broadcast script from source data,
- * prioritizing fidelity (strict factual grounding) and integrity (causal narrative).
- */
-async function generateWriterScript(story, editorFeedback, callLLM1) {
-  const systemPrompt = [
-    'You are LLM1 ("Writer") for the news channel "My News".',
-    "Write a spoken broadcast news summary of approximately 60 words (target 55-65 words).",
-    "FIDELITY: Every claim, number, entity, and date must come strictly from the provided source data. Do not invent facts or speculate.",
-    "INTEGRITY: Preserve the exact cause-and-effect and substantive narrative from the source data.",
-    "DELIVERY: Write in clear, natural spoken broadcast style suitable for a news anchor or speech synthesis."
-  ].join("\n");
-
-  const userPrompt = [
-    `Category: ${story.category}`,
-    `Headline: ${story.title}`,
-    `Source Data:\n${story.sourceText || story.title}`,
-    editorFeedback
-      ? `\nEditor Revision Feedback (fix all items below):\n${editorFeedback}`
-      : ""
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-
-  const output = await callLLM1({ systemPrompt, userPrompt });
-  return String(output || "").trim();
-}
-
-/**
- * LLM2 ("Editor"): Audits the candidate script against the source data
- * and returns a structured veracity score (0-100) and revision notes.
- */
-async function auditWithEditor(story, candidateScript, callLLM2) {
-  const systemPrompt = [
-    'You are LLM2 ("Editor"), an independent fact-checking editor for "My News".',
-    "Evaluate the candidate broadcast script strictly against the original source data.",
-    "Check: (1) Factual fidelity—no unsupported claims, fabrications, or altered figures; (2) Causal integrity—accurate cause-and-effect narrative.",
-    'Return ONLY valid JSON with this exact shape: {"accuracy": <number 0-100>, "feedback": "<concise notes>"}'
-  ].join("\n");
-
-  const userPrompt = [
-    `Category: ${story.category}`,
-    `Source Headline: ${story.title}`,
-    `Original Source Data:\n${story.sourceText || story.title}`,
-    `Candidate Script:\n${candidateScript}`
-  ].join("\n\n");
-
-  const rawResponse = await callLLM2({ systemPrompt, userPrompt });
-  const jsonText = String(rawResponse || "")
+function parseEditorJson(rawText) {
+  const cleaned = String(rawText || "")
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
 
-  const parsed = JSON.parse(jsonText);
-  const accuracy = Number(parsed.accuracy);
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  const candidate = start !== -1 && end !== -1 ? cleaned.slice(start, end + 1) : cleaned;
+
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const sanitized = candidate.replace(/[\u0000-\u001F]+/g, (ch) => {
+      if (ch === "\n") return "\\n";
+      if (ch === "\r") return "\\r";
+      if (ch === "\t") return "\\t";
+      return "";
+    });
+    return JSON.parse(sanitized);
+  }
+}
+
+function buildSourceText(rawStory) {
+  return [
+    rawStory.title ? `Title: ${rawStory.title}` : "",
+    rawStory.description ? `Summary: ${rawStory.description}` : "",
+    rawStory.content ? `Content: ${rawStory.content}` : "",
+    rawStory.url ? `Source URL: ${rawStory.url}` : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function draftStory({ callLLM1, rawStory, category, feedback }) {
+  const systemPrompt = [
+    "You are a concise, factual news writer.",
+    "Write a clear, accurate news brief strictly grounded in the provided source text.",
+    "Do not invent facts, numbers, quotes, or dates not present in the source.",
+    "Return valid JSON only with keys: \"headline\", \"summary\", \"script\"."
+  ].join(" ");
+
+  const userPrompt = [
+    `Category: ${category}`,
+    feedback ? `Editor feedback to fix: ${feedback}` : "",
+    "Source material:",
+    buildSourceText(rawStory)
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const responseText = await callLLM1({ systemPrompt, userPrompt });
+  const parsed = parseEditorJson(responseText);
 
   return {
-    accuracy: Number.isFinite(accuracy) ? accuracy : 0,
-    feedback: typeof parsed.feedback === "string" ? parsed.feedback.trim() : ""
+    headline: String(parsed.headline || rawStory.title || "").trim(),
+    summary: String(parsed.summary || rawStory.description || "").trim(),
+    script: String(parsed.script || parsed.summary || rawStory.description || "").trim()
   };
 }
 
-/**
- * Runs the Writer -> Editor loop until accuracy > 95% or maxIterations is reached.
- * Marks approved stories with status "_cleared".
- */
-async function verifyAndClearStory(story, callLLM1, callLLM2, options = {}) {
-  const threshold = typeof options.threshold === "number" ? options.threshold : 95;
-  const maxIterations = typeof options.maxIterations === "number" ? options.maxIterations : 4;
+async function auditWithEditor({ callLLM2, rawStory, draft, category }) {
+  const systemPrompt = [
+    "You are a strict fact-checking news editor.",
+    "Score how accurately the draft reflects the source text on a scale from 0 to 100.",
+    "Penalize any unsupported claims, exaggerations, or omissions of key facts.",
+    "Return valid JSON only with keys: \"score\" (number 0-100), \"passed\" (boolean), \"feedback\" (string)."
+  ].join(" ");
 
-  let feedback = null;
-  let script = "";
-  let accuracy = 0;
-  let attempts = 0;
+  const userPrompt = [
+    `Category: ${category}`,
+    "Original Source:",
+    buildSourceText(rawStory),
+    "Draft to Audit:",
+    JSON.stringify(draft, null, 2)
+  ].join("\n\n");
 
-  for (let i = 1; i <= maxIterations; i++) {
-    attempts = i;
-    script = await generateWriterScript(story, feedback, callLLM1);
-    const audit = await auditWithEditor(story, script, callLLM2);
-    accuracy = audit.accuracy;
+  const editorRawText = await callLLM2({ systemPrompt, userPrompt });
+  const audit = parseEditorJson(editorRawText);
 
-    // Strictly greater than 95% required to clear
-    if (accuracy > threshold) {
+  const score = Number(audit.score);
+  const safeScore = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+
+  return {
+    score: safeScore,
+    feedback: String(audit.feedback || "").trim()
+  };
+}
+
+async function verifyAndClearStory({ rawStory, category, callLLM1, callLLM2, threshold, maxIterations }) {
+  let feedback = "";
+  let bestDraft = null;
+  let bestScore = 0;
+
+  for (let attempt = 1; attempt <= maxIterations; attempt += 1) {
+    const draft = await draftStory({ callLLM1, rawStory, category, feedback });
+    const audit = await auditWithEditor({ callLLM2, rawStory, draft, category });
+
+    if (audit.score >= bestScore) {
+      bestScore = audit.score;
+      bestDraft = draft;
+    }
+
+    if (audit.score >= threshold) {
       return {
-        ...story,
-        script,
-        veracityScore: accuracy,
-        status: "_cleared",
-        attempts,
-        clearedAt: new Date().toISOString()
+        cleared: true,
+        story: {
+          id: rawStory.id,
+          title: draft.headline,
+          summary: draft.summary,
+          script: draft.script,
+          url: rawStory.url || "",
+          image: rawStory.image || "",
+          category,
+          publishedAt: rawStory.publishedAt || null,
+          accuracyScore: audit.score,
+          audioUrl: ""
+        }
       };
     }
 
-    feedback =
-      audit.feedback ||
-      "Tighten factual alignment with the source text and preserve the exact causal chain.";
+    feedback = audit.feedback || `Accuracy score ${audit.score} was below ${threshold}. Tighten alignment with the source.`;
   }
 
   return {
-    ...story,
-    script,
-    veracityScore: accuracy,
-    status: "_not_cleared",
-    attempts,
-    editorFeedback: feedback
+    cleared: false,
+    story: bestDraft
+      ? {
+          id: rawStory.id,
+          title: bestDraft.headline,
+          summary: bestDraft.summary,
+          script: bestDraft.script,
+          url: rawStory.url || "",
+          image: rawStory.image || "",
+          category,
+          publishedAt: rawStory.publishedAt || null,
+          accuracyScore: bestScore,
+          audioUrl: ""
+        }
+      : null
   };
 }
 
-/**
- * Builds the repository of `_cleared` stories across all 5 categories (up to 20 raw per category)
- * and optionally writes the output JSON file to disk.
- */
 async function runMyNewsPipeline({
-  providerFetchers,
+  providerFetchers = [],
   callLLM1,
   callLLM2,
   storiesPerCategory = 20,
@@ -195,53 +162,71 @@ async function runMyNewsPipeline({
   maxIterations = 4,
   outputFilePath = null
 }) {
-  const repository = {
-    channel: "My News",
-    generatedAt: new Date().toISOString(),
-    thresholdPercentGreaterThan: threshold,
-    byCategory: {},
-    clearedFlat: []
-  };
+  const byCategory = {};
+  const clearedFlat = [];
+  const seenIds = new Set();
 
   for (const category of CATEGORIES) {
-    const rawStories = await fetchFromMultipleApis(
-      category,
-      providerFetchers,
-      storiesPerCategory
-    );
+    const rawItems = [];
 
-    const normalized = await fetchTop20ForCategory(
-      category,
-      async () => rawStories,
-      storiesPerCategory
-    );
+    for (const fetcher of providerFetchers) {
+      try {
+        const items = await fetcher(category, storiesPerCategory);
+        if (Array.isArray(items)) {
+          rawItems.push(...items);
+        }
+      } catch (err) {
+        console.warn(`Fetcher failed for ${category}:`, err.message || err);
+      }
+    }
 
-    const evaluated = await Promise.all(
-      normalized.map((story) =>
-        verifyAndClearStory(story, callLLM1, callLLM2, { threshold, maxIterations })
+    const deduped = [];
+    for (const item of rawItems) {
+      if (!item || !item.title && !item.description && !item.content) continue;
+      const key = `${category}::${item.id || item.url || item.title}`;
+      if (seenIds.has(key)) continue;
+      seenIds.add(key);
+      deduped.push(item);
+      if (deduped.length >= storiesPerCategory) break;
+    }
+
+    const results = await Promise.all(
+      deduped.map((rawStory) =>
+        verifyAndClearStory({
+          rawStory,
+          category,
+          callLLM1,
+          callLLM2,
+          threshold,
+          maxIterations
+        })
       )
     );
 
-    const clearedOnly = evaluated.filter((item) => item.status === "_cleared");
-    repository.byCategory[category] = clearedOnly;
-    repository.clearedFlat.push(...clearedOnly);
+    const clearedForCat = results
+      .filter((r) => r.cleared && r.story)
+      .map((r) => r.story);
+
+    byCategory[category] = clearedForCat;
+    clearedFlat.push(...clearedForCat);
   }
+
+  const repo = {
+    generatedAt: new Date().toISOString(),
+    threshold,
+    byCategory,
+    clearedFlat
+  };
 
   if (outputFilePath) {
-    const resolved = path.resolve(outputFilePath);
-    await fs.mkdir(path.dirname(resolved), { recursive: true });
-    await fs.writeFile(resolved, JSON.stringify(repository, null, 2), "utf8");
+    await fs.mkdir(path.dirname(outputFilePath), { recursive: true });
+    await fs.writeFile(outputFilePath, JSON.stringify(repo, null, 2), "utf8");
   }
 
-  return repository;
+  return repo;
 }
 
 module.exports = {
-  CATEGORIES,
-  fetchTop20ForCategory,
-  fetchFromMultipleApis,
-  generateWriterScript,
-  auditWithEditor,
-  verifyAndClearStory,
-  runMyNewsPipeline
+  runMyNewsPipeline,
+  parseEditorJson
 };
